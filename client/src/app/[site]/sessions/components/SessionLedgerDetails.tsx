@@ -7,7 +7,6 @@ import { ReactNode } from "react";
 import { GetSessionsResponse } from "@/api/analytics/endpoints";
 import { Avatar } from "@/components/Avatar";
 import { ChannelIcon, extractDomain } from "@/components/Channel";
-import { IdentifiedBadge } from "@/components/IdentifiedBadge";
 import { CopyButton } from "@/components/interior/copy-button";
 import { sessionEventCount } from "@/components/Sessions/sessionEventCount";
 import { Button } from "@/components/ui/button";
@@ -81,12 +80,7 @@ function SessionFacts({
       <dl className="mt-1.5">
         <Fact label={t("User")}>
           <Avatar size={16} id={session.user_id} />
-          <Link href={userHref} className="truncate hover:underline">
-            {getUserDisplayName(session)}
-          </Link>
-          {!!session.identified_user_id && (
-            <IdentifiedBadge traits={session.traits} userId={session.identified_user_id} className="px-1 py-px" />
-          )}
+          <span className="truncate">{getUserDisplayName(session)}</span>
         </Fact>
         {location && (
           <Fact label={t("Location")}>
@@ -147,21 +141,6 @@ function SessionFacts({
           </Fact>
         )}
       </dl>
-
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {onWatchReplay && (
-          <Button type="button" variant="success" size="sm" className="gap-1.5" onClick={onWatchReplay}>
-            <Video />
-            {t("Watch replay")}
-          </Button>
-        )}
-        <Button asChild variant="outline" size="sm" className="gap-1.5">
-          <Link href={userHref}>
-            {t("View user")}
-            <ArrowRight />
-          </Link>
-        </Button>
-      </div>
     </div>
   );
 }

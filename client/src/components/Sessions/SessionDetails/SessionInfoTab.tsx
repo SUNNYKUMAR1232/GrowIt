@@ -8,7 +8,6 @@ import { OperatingSystem } from "../../../app/[site]/components/shared/icons/Ope
 import { useGetRegionName } from "../../../lib/geo";
 import { getCountryName, getLanguageName } from "../../../lib/utils";
 import { Avatar, generateName } from "../../Avatar";
-import { IdentifiedBadge } from "../../IdentifiedBadge";
 import { DeviceIcon } from "../../../app/[site]/components/shared/icons/Device";
 
 interface SessionInfoTabProps {
@@ -70,9 +69,6 @@ export function SessionInfoTab({
                       session.identified_user_id
                       : generateName(sessionDetails.user_id)}
                   </span>
-                  {isIdentified && (
-                    <IdentifiedBadge traits={session.traits} userId={session.identified_user_id} />
-                  )}
                 </div>
                 <div className="text-sm text-neutral-500 dark:text-neutral-400 flex items-center">
                   <span className="font-medium text-neutral-600 dark:text-neutral-300">

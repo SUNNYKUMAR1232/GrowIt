@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { Goal, SavedFunnel } from "@/api/analytics/endpoints";
+import { Goal } from "@/api/analytics/endpoints";
 import {
   bestMover,
   buildLedgerRows,
   formatRate,
-  funnelRefs,
   goalPattern,
   goalPivotFilters,
   matchesGoalSearch,
@@ -300,51 +299,6 @@ describe("goalPivotFilters", () => {
     ).toBeNull();
     expect(goalPivotFilters({ goalType: "path", config: { pathPattern: `/${"a".repeat(600)}/*` } })).toBeNull();
     expect(goalPivotFilters({ goalType: "path", config: {} })).toBeNull();
-  });
-});
-
-describe("funnelRefs", () => {
-  const funnel = (id: number, steps: SavedFunnel["steps"]): SavedFunnel => ({
-    id,
-    name: `Funnel ${id}`,
-    steps,
-    createdAt: "",
-    updatedAt: "",
-  });
-  const funnels = [
-    funnel(1, [
-      { type: "page", value: "/" },
-      { type: "page", value: "/pricing" },
-      { type: "event", value: "signup" },
-    ]),
-    funnel(2, [
-      { type: "event", value: "demo_opened" },
-      { type: "event", value: "signup" },
-    ]),
-    funnel(3, [
-      { type: "outbound", value: "https://github.com/**" },
-      { type: "page", value: "/docs" },
-    ]),
-  ];
-
-  it("finds the step that targets the goal's page", () => {
-    expect(funnelRefs(pricing, funnels)).toEqual([{ funnel: funnels[0], step: 2, of: 3 }]);
-  });
-
-  it("finds every funnel that uses the goal's event", () => {
-    expect(funnelRefs(signup, funnels).map(ref => [ref.funnel.id, ref.step, ref.of])).toEqual([
-      [1, 3, 3],
-      [2, 2, 2],
-    ]);
-  });
-
-  it("matches autocapture goals on type and pattern", () => {
-    expect(funnelRefs(github, funnels).map(ref => ref.funnel.id)).toEqual([3]);
-    expect(funnelRefs({ goalType: "outbound", config: {} }, funnels)).toEqual([]);
-  });
-
-  it("does not confuse a page with an event of the same name", () => {
-    expect(funnelRefs({ goalType: "path", config: { pathPattern: "signup" } }, funnels)).toEqual([]);
   });
 });
 

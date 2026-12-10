@@ -302,10 +302,6 @@ function UserMenu({
           <User className="w-4 h-4 shrink-0" />
           {t("Account")}
         </Link>
-        <Link href="/settings/organization" className={MENU_ROW} onClick={close}>
-          <Building2 className="w-4 h-4 shrink-0" />
-          {t("Organization")}
-        </Link>
         <ThemeRow />
         <MenuSeparator />
         <button

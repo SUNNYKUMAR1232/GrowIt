@@ -1,12 +1,12 @@
 "use client";
 
-import { Funnel, Target } from "lucide-react";
+import { Target } from "lucide-react";
 import { useExtracted } from "next-intl";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ReactNode } from "react";
 
-import { Goal, SavedFunnel } from "@/api/analytics/endpoints";
+import { Goal } from "@/api/analytics/endpoints";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -54,9 +54,7 @@ interface UsedInProps {
   eventName: string;
   /** The goals that complete on this event. */
   goals: Goal[];
-  /** The saved funnels with a step on this event. */
-  funnels: SavedFunnel[];
-  /** Goals and funnels are still loading. */
+  /** Goals are still loading. */
   isLoading: boolean;
   /** The viewer may create goals here. */
   canCreateGoal: boolean;
@@ -67,7 +65,7 @@ interface UsedInProps {
  * The goals and funnels built on an event, as links to them; or, for an event
  * nothing measures yet, the way to make it a goal.
  */
-export function UsedIn({ eventName, goals, funnels, isLoading, canCreateGoal, className }: UsedInProps) {
+export function UsedIn({ eventName, goals, isLoading, canCreateGoal, className }: UsedInProps) {
   const t = useExtracted();
   const pageHref = useSitePageHref();
 
@@ -75,7 +73,7 @@ export function UsedIn({ eventName, goals, funnels, isLoading, canCreateGoal, cl
     return <Skeleton className="h-4 w-24 rounded" />;
   }
 
-  if (goals.length === 0 && funnels.length === 0) {
+  if (goals.length === 0) {
     return canCreateGoal ? (
       <CreateGoalPopover eventName={eventName} />
     ) : (
@@ -84,25 +82,12 @@ export function UsedIn({ eventName, goals, funnels, isLoading, canCreateGoal, cl
   }
 
   const goalNames = goals.map(goal => goal.name || eventName);
-  const funnelNames = funnels.map(funnel => funnel.name);
 
   return (
     <div className={cn("flex min-w-0 items-center gap-1.5", className)}>
       {goals.length > 0 && (
         <Chip href={pageHref("goals")} icon={<Target />} title={goalNames.join(", ")}>
           {goals.length === 1 ? goalNames[0] : t("{count} goals", { count: goals.length.toLocaleString() })}
-        </Chip>
-      )}
-      {funnels.length > 0 && (
-        <Chip
-          href={pageHref("funnels")}
-          icon={<Funnel />}
-          title={funnelNames.join(", ")}
-          fixed={!(funnels.length === 1 && goals.length === 0)}
-        >
-          {funnels.length === 1 && goals.length === 0
-            ? funnelNames[0]
-            : t("{count, plural, one {# funnel} other {# funnels}}", { count: funnels.length })}
         </Chip>
       )}
     </div>

@@ -3,7 +3,6 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useExtracted } from "next-intl";
 import { Team } from "@/api/admin/endpoints/teams";
 import { DateSelector } from "@/components/DateSelector/DateSelector";
-import { TeamSelector } from "@/components/TeamSelector";
 import { Button } from "@/components/ui/button";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { canGoBack, canGoForward, goBack, goForward, useStore } from "@/lib/store";
@@ -34,12 +33,6 @@ export function RollupTopBar({
   return (
     <div className="flex flex-wrap gap-2 justify-between items-center">
       <div className="flex flex-wrap items-center gap-2">
-        <TeamSelector
-          teams={teams}
-          value={selectedTeamFilter}
-          onValueChange={onSelectedTeamFilterChange}
-          canCreateTeam={false}
-        />
         {allTags.length > 0 && (
           <div className="w-[200px]">
             <MultiSelect

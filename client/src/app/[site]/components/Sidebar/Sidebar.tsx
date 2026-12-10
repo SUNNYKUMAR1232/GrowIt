@@ -1,25 +1,12 @@
 "use client";
 import {
-  AlertTriangle,
-  Bot,
   ChartColumnDecreasing,
-  Code,
-  Database,
-  File,
-  Flag,
-  FlaskConical,
-  Funnel,
-  Gauge,
   Globe2,
   LayoutDashboard,
-  LayoutGrid,
   MousePointerClick,
   Rewind,
   Settings,
-  Split,
   Target,
-  User,
-  Video,
 } from "lucide-react";
 import { useExtracted } from "next-intl";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -28,27 +15,19 @@ import { useGetSite } from "../../../../api/admin/hooks/useSites";
 import { CommandPaletteTrigger } from "../../../../components/command-palette/CommandPaletteTrigger";
 import { Sidebar as SidebarComponents } from "../../../../components/sidebar/Sidebar";
 import { SiteSettings } from "../../../../components/SiteSettings/SiteSettings";
-import { useAppEnv } from "../../../../hooks/useIsProduction";
-import { IS_CLOUD } from "../../../../lib/const";
 import { getSiteRouteContext } from "../../../../lib/siteRoute";
-import { useStripeSubscription } from "../../../../lib/subscription/useStripeSubscription";
 import { useEmbedPageOptions } from "../../utils";
 import { SiteSelector } from "./SiteSelector";
 
 function SidebarContent() {
   const t = useExtracted();
-  const { data: subscription, isLoading: isSubscriptionLoading } = useStripeSubscription();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { embed, hideSidebar } = useEmbedPageOptions();
-  const appEnv = useAppEnv();
 
   const { data: site } = useGetSite(Number(pathname.split("/")[1]));
-  const isMobileSite = site?.type === "mobile";
 
   if (hideSidebar) return null;
-
-  const { privateKey } = getSiteRouteContext(pathname);
 
   // Check which tab is active based on the current path
   const getTabPath = (tabName: string) => {
@@ -87,53 +66,18 @@ function SidebarContent() {
           />
         </div>
         <SidebarComponents.SectionHeader>{t("Traffic")}</SidebarComponents.SectionHeader>
-        {IS_CLOUD && (
-          <SidebarComponents.Item
-            label={t("Pages")}
-            active={isActiveTab("pages")}
-            href={getTabPath("pages")}
-            icon={<File className="w-4 h-4" />}
-          />
-        )}
         <SidebarComponents.Item
           label={t("Globe")}
           active={isActiveTab("globe")}
           href={getTabPath("globe")}
           icon={<Globe2 className="w-4 h-4" />}
         />
-        {IS_CLOUD && (
-          <SidebarComponents.Item
-            label={t("Bots")}
-            active={isActiveTab("bots")}
-            href={getTabPath("bots")}
-            icon={<Bot className="w-4 h-4" />}
-          />
-        )}
         <SidebarComponents.SectionHeader>{t("Behavior")}</SidebarComponents.SectionHeader>
         <SidebarComponents.Item
           label={t("Sessions")}
           active={isActiveTab("sessions")}
           href={getTabPath("sessions")}
           icon={<Rewind className="w-4 h-4" />}
-        />
-        <div className="hidden md:block">
-          {!isMobileSite &&
-            !subscription?.planName?.startsWith("appsumo") &&
-            !isSubscriptionLoading &&
-            appEnv !== "demo" && (
-              <SidebarComponents.Item
-                label={t("Replay")}
-                active={isActiveTab("replay")}
-                href={getTabPath("replay")}
-                icon={<Video className="w-4 h-4" />}
-              />
-            )}
-        </div>
-        <SidebarComponents.Item
-          label={t("Users")}
-          active={isActiveTab("users")}
-          href={getTabPath("users")}
-          icon={<User className="w-4 h-4" />}
         />
         <SidebarComponents.Item
           label={t("Events")}
@@ -149,86 +93,11 @@ function SidebarContent() {
           icon={<Target className="w-4 h-4" />}
         />
         <SidebarComponents.Item
-          label={t("Funnels")}
-          active={isActiveTab("funnels")}
-          href={getTabPath("funnels")}
-          icon={<Funnel className="w-4 h-4" />}
-        />
-        <SidebarComponents.Item
-          label={t("Journeys")}
-          active={isActiveTab("journeys")}
-          href={getTabPath("journeys")}
-          icon={<Split className="w-4 h-4" />}
-        />
-        <SidebarComponents.Item
           label={t("Retention")}
           active={isActiveTab("retention")}
           href={getTabPath("retention")}
           icon={<ChartColumnDecreasing className="w-4 h-4" />}
         />
-        {!privateKey && (
-          <SidebarComponents.Item
-            label={t("Feature Flags")}
-            active={isActiveTab("feature-flags")}
-            href={getTabPath("feature-flags")}
-            icon={<Flag className="w-4 h-4" />}
-          />
-        )}
-        {!privateKey && (
-          <SidebarComponents.Item
-            label={t("Experiments")}
-            active={isActiveTab("experiments")}
-            href={getTabPath("experiments")}
-            icon={<FlaskConical className="w-4 h-4" />}
-          />
-        )}
-        <SidebarComponents.SectionHeader>{t("Health")}</SidebarComponents.SectionHeader>
-        <SidebarComponents.Item
-          label={t("Errors")}
-          active={isActiveTab("errors")}
-          href={getTabPath("errors")}
-          icon={<AlertTriangle className="w-4 h-4" />}
-        />
-        {IS_CLOUD && !isMobileSite && (
-          <SidebarComponents.Item
-            label={t("Performance")}
-            active={isActiveTab("performance")}
-            href={getTabPath("performance")}
-            icon={<Gauge className="w-4 h-4" />}
-          />
-        )}
-        {/* Query shows everywhere, so the header always has something under it */}
-        <SidebarComponents.SectionHeader>{t("Explore")}</SidebarComponents.SectionHeader>
-        {!privateKey && (
-          <div className="hidden md:block">
-            <SidebarComponents.Item
-              label={t("API Playground")}
-              active={isActiveTab("api-playground")}
-              href={getTabPath("api-playground")}
-              icon={<Code className="w-4 h-4" />}
-            />
-          </div>
-        )}
-        <SidebarComponents.Item
-          label={t("Query")}
-          active={isActiveTab("query")}
-          href={getTabPath("query")}
-          icon={<Database className="w-4 h-4" />}
-        />
-        {!privateKey && (
-          <SidebarComponents.Item
-            label={t("Dashboards")}
-            active={isActiveTab("dashboards")}
-            href={getTabPath("dashboards")}
-            icon={<LayoutGrid className="w-4 h-4" />}
-          />
-        )}
-        {/* <SidebarComponents.Item
-          label="Reports"
-          active={isActiveTab("reports")}
-          href={getTabPath("reports")}
-          icon={<ChartBarDecreasing className="w-4 h-4" />}
-          /> */}
         {!embed && (
           <>
             <SidebarComponents.SectionHeader>{t("Settings")}</SidebarComponents.SectionHeader>

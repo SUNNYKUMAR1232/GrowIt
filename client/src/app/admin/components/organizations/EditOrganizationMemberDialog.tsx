@@ -11,7 +11,7 @@ import {
   useDeleteAdminOrganizationMember,
   useUpdateAdminOrganizationMember,
 } from "@/api/admin/hooks/useAdminOrganizations";
-import { RoleSelect } from "@/app/settings/organization/components/RoleSelect";
+import { RoleSelect } from "@/app/admin/components/shared/RoleSelect";
 import {
   AlertDialog,
   AlertDialogAction,

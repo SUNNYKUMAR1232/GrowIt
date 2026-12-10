@@ -116,10 +116,6 @@ export type {
 export { updateAccountSettings } from "./accountSettings";
 export type { UpdateAccountSettingsRequest, UpdateAccountSettingsResponse } from "./accountSettings";
 
-// Private Link endpoints
-export { getPrivateLinkConfig, generatePrivateLinkKey, revokePrivateLinkKey } from "./privateLink";
-export type { PrivateLinkConfigResponse, UpdatePrivateLinkConfigResponse } from "./privateLink";
-
 // Import endpoints
 export { getSiteImports, createSiteImport, deleteSiteImport } from "./import";
 export type { GetSiteImportsResponse, CreateSiteImportResponse } from "./import";

@@ -1,20 +1,18 @@
 "use client";
 
-import { ArrowRight, ChevronRight, Funnel, MousePointerClick, Video } from "lucide-react";
+import { ArrowRight, ChevronRight, MousePointerClick } from "lucide-react";
 import { DateTime } from "luxon";
 import { useExtracted } from "next-intl";
 import Link from "next/link";
 import { ReactNode, useState } from "react";
 import { GetSessionsResponse } from "@/api/analytics/endpoints";
 import { useGetEventNames } from "@/api/analytics/hooks/events/useGetEventNames";
-import { useGetFunnels } from "@/api/analytics/hooks/funnels/useGetFunnels";
 import { useGetGoalSessions } from "@/api/analytics/hooks/goals/useGetGoalSessions";
 import { useGetGoalTimeSeries } from "@/api/analytics/hooks/goals/useGetGoalTimeSeries";
 import { Avatar } from "@/components/Avatar";
 import { ChannelIcon, extractDomain } from "@/components/Channel";
 import { describeComparisonWindow } from "@/components/DateSelector/rangeFields";
 import { Pagination } from "@/components/pagination";
-import { ReplayDrawer } from "@/components/Sessions/ReplayDrawer";
 import { ChartLegend } from "@/components/site/ChartLegend";
 import { PivotActions } from "@/components/site/PivotActions";
 import { CountryFlagTooltipIcon } from "@/components/TooltipIcons/TooltipIcons";
@@ -25,7 +23,7 @@ import { usePivotHref } from "@/hooks/usePivotHref";
 import { formatShortDuration } from "@/lib/dateTimeUtils";
 import { useStore, useTimezone } from "@/lib/store";
 import { getUserDisplayName } from "@/lib/utils";
-import { funnelRefs, goalPivotFilters, LedgerRow } from "../utils/goalLedger";
+import { goalPivotFilters, LedgerRow } from "../utils/goalLedger";
 import { COMPARISON_COLOR, GoalConversionsChart } from "./GoalConversionsChart";
 import { TrendPoint } from "./GoalTrendBars";
 
@@ -47,11 +45,10 @@ function CrossLink({ href, icon, label, sub }: { href: string; icon: ReactNode; 
   );
 }
 
-function ConvertedSession({ session, basePath }: { session: GetSessionsResponse[number]; basePath: string }) {
+function ConvertedSession({ session }: { session: GetSessionsResponse[number]; basePath: string }) {
   const t = useExtracted();
   const timezone = useTimezone();
   const { hour12, formatDateTime } = useDateTimeFormat();
-  const [replayOpen, setReplayOpen] = useState(false);
 
   const start = DateTime.fromSQL(session.session_start, { zone: "utc" });
   const end = DateTime.fromSQL(session.session_end, { zone: "utc" });
@@ -63,12 +60,9 @@ function ConvertedSession({ session, basePath }: { session: GetSessionsResponse[
       <Avatar size={24} id={session.user_id} lastActiveTime={end} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <Link
-            href={`${basePath}/user/${encodeURIComponent(userId)}`}
-            className="truncate text-sm font-medium text-neutral-900 hover:underline dark:text-neutral-100"
-          >
+          <span className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
             {getUserDisplayName(session)}
-          </Link>
+          </span>
           {session.country && (
             <CountryFlagTooltipIcon country={session.country} city={session.city} region={session.region} />
           )}
@@ -98,21 +92,6 @@ function ConvertedSession({ session, basePath }: { session: GetSessionsResponse[
           {t("{count, plural, one {# page} other {# pages}}", { count: pageviews })}
         </div>
       </div>
-      {session.has_replay === 1 && (
-        <>
-          <Button
-            type="button"
-            variant="ghost"
-            size="smIcon"
-            className="shrink-0 text-neutral-600 dark:text-neutral-300"
-            aria-label={t("Watch Session Replay")}
-            onClick={() => setReplayOpen(true)}
-          >
-            <Video />
-          </Button>
-          <ReplayDrawer sessionId={session.session_id} open={replayOpen} onOpenChange={setReplayOpen} />
-        </>
-      )}
     </li>
   );
 }
@@ -212,9 +191,6 @@ export function GoalExpanded({ row, siteId, timeSeries, isLoadingTimeSeries, cha
   const timezone = useTimezone();
   const pivotHref = usePivotHref();
 
-  const { data: funnels } = useGetFunnels(siteId);
-  const refs = funnelRefs(goal, funnels ?? []);
-
   const eventName = goal.goalType === "event" ? goal.config.eventName : undefined;
   const { data: eventNames } = useGetEventNames();
   const eventCount = eventName ? eventNames?.find(event => event.eventName === eventName)?.count : undefined;
@@ -222,16 +198,12 @@ export function GoalExpanded({ row, siteId, timeSeries, isLoadingTimeSeries, cha
   const { data: previousSeries } = useGetGoalTimeSeries({ goalIds: [goal.goalId], periodTime: "previous" });
 
   const pivotFilters = goalPivotFilters(goal);
-  // usePivotHref only builds Sessions, Users and Replay links. The funnels and
-  // events pages read the same query string, so their links are the Sessions
-  // link with the last path segment swapped.
   const linkTo = (route: string, href: string) => href.replace(/\/sessions(?=\?|$)/, `/${route}`);
-  const funnelsHref = linkTo("funnels", pivotHref("sessions"));
   const eventHref = eventName
     ? linkTo("events", pivotHref("sessions", [{ parameter: "event_name", type: "equals", value: [eventName] }]))
     : undefined;
 
-  const hasCrossLinks = refs.length > 0 || !!eventHref;
+  const hasCrossLinks = !!eventHref;
   const currentWindow = describeComparisonWindow(time, time, timezone);
   const comparisonWindow = describeComparisonWindow(previousTime, time, timezone);
 
@@ -241,15 +213,6 @@ export function GoalExpanded({ row, siteId, timeSeries, isLoadingTimeSeries, cha
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pb-3">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             {hasCrossLinks && <span className={`mr-1 text-xs ${MUTED}`}>{t("Also in")}</span>}
-            {refs.map(ref => (
-              <CrossLink
-                key={ref.funnel.id}
-                href={funnelsHref}
-                icon={<Funnel />}
-                label={ref.funnel.name}
-                sub={t("step {step} of {total}", { step: String(ref.step), total: String(ref.of) })}
-              />
-            ))}
             {eventHref && eventName && (
               <CrossLink
                 href={eventHref}

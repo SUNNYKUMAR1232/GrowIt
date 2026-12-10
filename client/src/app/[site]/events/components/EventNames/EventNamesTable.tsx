@@ -6,7 +6,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, TriangleAlert } from "lu
 import { useExtracted } from "next-intl";
 import { Fragment, ReactNode, useState } from "react";
 
-import { EventTrendBucket, Goal, SavedFunnel } from "@/api/analytics/endpoints";
+import { EventTrendBucket, Goal } from "@/api/analytics/endpoints";
 import { Delta } from "@/components/site/Delta";
 import { PivotActions } from "@/components/site/PivotActions";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,7 +17,7 @@ import { addFilter, getTimezone } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { EventNameRow, EventNameSortKey, SortDirection } from "../../utils/eventNameRows";
 import { formatShare } from "../../utils/properties";
-import { funnelsForEvent, goalsForEvent } from "../../utils/usedIn";
+import { goalsForEvent } from "../../utils/usedIn";
 import { COLUMN, visibleColumnCount } from "./columns";
 import { EventPropertyBreakdown } from "./EventPropertyBreakdown";
 import { EventSparkline } from "./EventSparkline";
@@ -39,7 +39,6 @@ interface EventNamesTableProps {
   trendBucket: EventTrendBucket;
   /** Undefined while loading, or when the viewer may not read them. */
   goals: Goal[] | undefined;
-  funnels: SavedFunnel[] | undefined;
   isLoadingUsedIn: boolean;
   canCreateGoal: boolean;
   /** Names that used to fire daily and have stopped. */
@@ -87,7 +86,6 @@ export function EventNamesTable({
   onSort,
   trendBucket,
   goals,
-  funnels,
   isLoadingUsedIn,
   canCreateGoal,
   silentEvents,
@@ -147,14 +145,12 @@ export function EventNamesTable({
             const isOpen = expanded === row.eventName;
             const isSilent = silentEvents.has(row.eventName);
             const eventGoals = goalsForEvent(goals, row.eventName);
-            const eventFunnels = funnelsForEvent(funnels, row.eventName);
             const lastSeen = row.lastSeen?.setZone(timezone) ?? null;
             const peak = Math.max(...row.trend, 0);
             const usedIn = (
               <UsedIn
                 eventName={row.eventName}
                 goals={eventGoals}
-                funnels={eventFunnels}
                 isLoading={isLoadingUsedIn}
                 canCreateGoal={canCreateGoal}
               />

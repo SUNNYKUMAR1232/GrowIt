@@ -1,7 +1,5 @@
 import { Filter, FilterParameter } from "@rybbit/shared";
 import { buildAnalyticsRequest, fetchAnalytics } from "../../../../../api/analytics/analyticsRequest";
-import { fetchGSCConnectionStatus, fetchGSCData, GSCDimension } from "../../../../../api/gsc/endpoints";
-import { getGSCDateRange } from "../../../../../api/gsc/gscDateRange";
 import { Time } from "../../../../../components/DateSelector/types";
 import { CSVFile, downloadZip, formatDateForFilename } from "../../../../../lib/export";
 
@@ -58,13 +56,6 @@ const EXPORTS: ExportDescriptor[] = [
   { filename: "outbound-links.csv", path: "events/outbound" },
 ];
 
-const GSC_DIMENSIONS: { dimension: GSCDimension; filename: string }[] = [
-  { dimension: "query", filename: "gsc-queries.csv" },
-  { dimension: "page", filename: "gsc-pages.csv" },
-  { dimension: "country", filename: "gsc-countries.csv" },
-  { dimension: "device", filename: "gsc-devices.csv" },
-];
-
 interface ExportCsvParams {
   site: string;
   time: Time;
@@ -87,37 +78,9 @@ export async function exportCsv({ site, time, filters, timeZone }: ExportCsvPara
     }
   });
 
-  const gscFiles = (async (): Promise<CSVFile[]> => {
-    try {
-      const status = await fetchGSCConnectionStatus(site);
-      if (!status.connected) {
-        return [];
-      }
+  const analyticsResults = await Promise.all(analyticsFiles);
 
-      // GSC only serves whole-day ranges, so the dashboard window is widened
-      // the same way the GSC dashboard section widens it.
-      const { startDate, endDate } = getGSCDateRange(time, timeZone);
-
-      return await Promise.all(
-        GSC_DIMENSIONS.map(async ({ dimension, filename }) => {
-          try {
-            const data = await fetchGSCData(site, { dimension, startDate, endDate, timeZone });
-            return { filename, data: data as unknown as Record<string, unknown>[] };
-          } catch {
-            console.warn(`Failed to fetch GSC ${dimension}`);
-            return { filename, data: [] };
-          }
-        })
-      );
-    } catch {
-      console.warn("Failed to check GSC connection");
-      return [];
-    }
-  })();
-
-  const [analyticsResults, gscResults] = await Promise.all([Promise.all(analyticsFiles), gscFiles]);
-
-  const csvFiles: CSVFile[] = [...analyticsResults, ...gscResults];
+  const csvFiles: CSVFile[] = analyticsResults;
   const nonEmptyFiles = csvFiles.filter(f => f.data.length > 0);
 
   if (nonEmptyFiles.length === 0) {

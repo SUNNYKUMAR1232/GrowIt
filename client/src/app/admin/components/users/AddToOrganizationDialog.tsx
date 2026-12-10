@@ -2,7 +2,7 @@
 
 import type { OrgRole } from "@rybbit/shared";
 
-import { RoleSelect } from "@/app/settings/organization/components/RoleSelect";
+import { RoleSelect } from "@/app/admin/components/shared/RoleSelect";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

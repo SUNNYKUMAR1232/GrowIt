@@ -16,7 +16,6 @@ import { Events } from "./components/sections/Events";
 import { Pages } from "./components/sections/Pages";
 import { PagesLite } from "./components/sections/PagesLite";
 import { Referrers } from "./components/sections/Referrers";
-import { SearchConsole } from "./components/sections/SearchConsole";
 import { Weekdays } from "./components/sections/Weekdays";
 
 function LazySection({ children, height = "405px" }: { children: ReactNode; height?: string }) {
@@ -89,11 +88,6 @@ function MainPageContent() {
         <LazySection>
           <Weekdays />
         </LazySection>
-        {IS_CLOUD && (
-          <LazySection>
-            <SearchConsole />
-          </LazySection>
-        )}
       </div>
     </div>
   );

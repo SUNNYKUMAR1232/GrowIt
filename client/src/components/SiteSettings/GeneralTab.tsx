@@ -34,7 +34,6 @@ import { RemoteOrganizationCombobox } from "@/app/admin/components/shared/Remote
 import { normalizeDomain } from "@/lib/utils";
 
 import { SettingRow, SettingsSection, SettingsSections } from "./SettingsSection";
-import { TransferSiteSection } from "./TransferSiteSection";
 
 interface GeneralTabProps {
   siteMetadata: SiteResponse;
@@ -360,75 +359,6 @@ export function GeneralTab({
           </SettingRow>
         ))}
       </SettingsSection>
-
-      {canTransfer && (adminMode || moveTargets.length > 0) && (
-        <SettingsSection
-          title={t("Move to Organization")}
-          description={t(
-            "Transfer this site to another organization you administer. Team and restricted member access for this site will be reset."
-          )}
-        >
-          <div className="flex gap-2">
-            <div className="min-w-0 flex-1">
-              {adminMode ? (
-                <RemoteOrganizationCombobox
-                  value={targetOrgId}
-                  selectedName={targetOrgName}
-                  excludeId={siteMetadata.organizationId ?? undefined}
-                  onSelect={organization => {
-                    setTargetOrgId(organization.id);
-                    setTargetOrgName(organization.name);
-                  }}
-                />
-              ) : (
-                <Select value={targetOrgId} onValueChange={setTargetOrgId}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder={t("Select an organization")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {moveTargets.map(org => (
-                      <SelectItem key={org.id} value={org.id}>
-                        {org.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            </div>
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="outline" loading={isMoving} loadingLabel={t("Moving...")} disabled={!targetOrgId}>
-                  {t("Move")}
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>{t("Move this site?")}</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    {t(
-                      'This will move "{siteName}" to {orgName}. Team and restricted member access for this site will be reset, and members of the current organization may lose access.',
-                      {
-                        siteName: siteMetadata.name,
-                        orgName: targetOrgName || moveTargets.find(org => org.id === targetOrgId)?.name || targetOrgId,
-                      }
-                    )}
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
-                  {/* Closes on click; the Move button shows the request as it runs. */}
-                  <AlertDialogAction onClick={handleMove} disabled={isMoving}>
-                    {t("Yes, move site")}
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          </div>
-        </SettingsSection>
-      )}
-
-      {/* A person-to-person hand-off; the admin panel moves sites directly instead. */}
-      {canTransfer && !adminMode && <TransferSiteSection siteId={siteMetadata.siteId} />}
 
       <SettingsSection>
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 px-4 py-3 dark:border-red-500/25">

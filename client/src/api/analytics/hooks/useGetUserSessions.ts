@@ -6,7 +6,6 @@ import {
   SessionPageviewsAndEvents,
   SessionSort,
   SessionView,
-  UserSessionCountResponse,
 } from "../endpoints";
 import { useAnalyticsInfiniteQuery, useAnalyticsQuery } from "../useAnalyticsQuery";
 
@@ -143,24 +142,5 @@ export function useGetSessionDetailsInfinite(sessionId: string | null) {
       lastPage?.pagination?.hasMore ? lastPage.pagination.offset + lastPage.pagination.limit : undefined,
     enabled: !!sessionId,
     staleTime: Infinity,
-  });
-}
-
-export function useGetUserSessionCount(userId: string) {
-  // The calendar always spans the user's full history, so it only takes the
-  // dimension filters, not the selected time range.
-  const filteredFilters = getFilteredFilters(USER_DETAIL_PAGE_FILTERS);
-
-  return useAnalyticsQuery<UserSessionCountResponse[]>({
-    key: ["user-session-count", userId],
-    path: "users/session-count",
-    useTime: false,
-    useFilters: filteredFilters.length > 0,
-    customFilters: filteredFilters,
-    params: { user_id: userId },
-    staleTime: Infinity,
-    // Keyed by user: never show the previous user's session calendar.
-    placeholder: false,
-    enabled: !!userId,
   });
 }

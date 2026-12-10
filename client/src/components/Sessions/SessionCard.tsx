@@ -15,7 +15,6 @@ import { cn, formatter, getUserDisplayName, truncateString } from "../../lib/uti
 import { Avatar } from "../Avatar";
 import { Channel } from "../Channel";
 import { EventTypeIcon } from "../EventIcons";
-import { IdentifiedBadge } from "../IdentifiedBadge";
 import {
   BrowserTooltipIcon,
   CountryFlagTooltipIcon,
@@ -23,7 +22,6 @@ import {
   OperatingSystemTooltipIcon,
 } from "../TooltipIcons/TooltipIcons";
 import { Badge } from "../ui/badge";
-import { ReplayDrawer } from "./ReplayDrawer";
 import { SessionDetails } from "./SessionDetails";
 import { sessionEventCount } from "./sessionEventCount";
 
@@ -40,7 +38,6 @@ export function SessionCard({ session, onClick, userId, expandedByDefault, highl
   const t = useExtracted();
   const { hour12, formatDateTime } = useDateTimeFormat();
   const [expanded, setExpanded] = useState(expandedByDefault || false);
-  const [replayDrawerOpen, setReplayDrawerOpen] = useState(false);
   // Calculate session duration in minutes
   const start = DateTime.fromSQL(session.session_start);
   const end = DateTime.fromSQL(session.session_end);
@@ -91,7 +88,6 @@ export function SessionCard({ session, onClick, userId, expandedByDefault, highl
                 <span className="text-xs text-neutral-600 dark:text-neutral-200 truncate max-w-[150px]">
                   {getUserDisplayName(session)}
                 </span>
-                {!!session.identified_user_id && <IdentifiedBadge traits={session.traits} userId={session.identified_user_id} />}
               </div>
             )}
             <span className="ml-auto text-xs text-neutral-500 dark:text-neutral-400">
@@ -135,22 +131,6 @@ export function SessionCard({ session, onClick, userId, expandedByDefault, highl
               screen_height={session.screen_height}
               onClick={e => handleFilterClick(e, "device_type", session.device_type)}
             />
-            {session.has_replay === 1 && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Badge
-                    variant="success"
-                    onClick={e => {
-                      e.stopPropagation();
-                      setReplayDrawerOpen(true);
-                    }}
-                  >
-                    <Video className="w-4 h-4" />
-                  </Badge>
-                </TooltipTrigger>
-                <TooltipContent>{t("Watch Session Replay")}</TooltipContent>
-              </Tooltip>
-            )}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Badge className="flex items-center gap-1 bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">
@@ -180,23 +160,16 @@ export function SessionCard({ session, onClick, userId, expandedByDefault, highl
         {/* Desktop layout - single row */}
         <div className="hidden md:flex items-center gap-2">
           {!userId && (
-            <Link
-              href={sitePath(`user/${encodeURIComponent(
-                isIdentified ? session.identified_user_id : session.user_id
-              )}`)}
-              onClick={e => e.stopPropagation()}
-              className="flex items-center gap-2"
-            >
+            <div className="flex items-center gap-2">
               <Avatar
                 size={24}
                 id={session.user_id}
                 lastActiveTime={DateTime.fromSQL(session.session_end, { zone: "utc" })}
               />
-              <span className="text-xs text-neutral-600 dark:text-neutral-200 w-24 truncate hover:underline">
+              <span className="text-xs text-neutral-600 dark:text-neutral-200 w-24 truncate">
                 {getUserDisplayName(session)}
               </span>
-              {!!session.identified_user_id && <IdentifiedBadge traits={session.traits} userId={session.identified_user_id} />}
-            </Link>
+            </div>
           )}
 
           {/* Icons section */}
@@ -225,22 +198,6 @@ export function SessionCard({ session, onClick, userId, expandedByDefault, highl
               screen_height={session.screen_height}
               onClick={e => handleFilterClick(e, "device_type", session.device_type)}
             />
-            {session.has_replay === 1 && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Badge
-                    variant="success"
-                    onClick={e => {
-                      e.stopPropagation();
-                      setReplayDrawerOpen(true);
-                    }}
-                  >
-                    <Video className="w-4 h-4" />
-                  </Badge>
-                </TooltipTrigger>
-                <TooltipContent>{t("Watch Session Replay")}</TooltipContent>
-              </Tooltip>
-            )}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Badge className="flex items-center gap-1 bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">
@@ -331,11 +288,6 @@ export function SessionCard({ session, onClick, userId, expandedByDefault, highl
 
       {/* Expanded content using SessionDetails component */}
       {expanded && <SessionDetails session={session} userId={userId} highlightedEventTimestamp={highlightedEventTimestamp} />}
-
-      {/* Replay Drawer */}
-      {session.has_replay === 1 && (
-        <ReplayDrawer sessionId={session.session_id} open={replayDrawerOpen} onOpenChange={setReplayDrawerOpen} />
-      )}
     </div>
   );
 }

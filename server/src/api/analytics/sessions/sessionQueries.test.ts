@@ -8,10 +8,10 @@ vi.mock("../../../db/postgres/postgres.js", () => ({
 }));
 
 import { buildSessionQueries } from "./getSession.js";
-import { buildSessionsQuery, chunkIds } from "./getSessions.js";
+import { buildSessionsQuery } from "./getSessions.js";
 import { buildSessionsSummaryQuery, toSessionsSummary } from "./getSessionsSummary.js";
 import { buildSessionGoalMatcher, MAX_SESSION_GOALS, resolveSessionGoals } from "./sessionGoals.js";
-import { parseSessionListParams, REPLAY_LOOKUP_QUERY, SESSION_EVENT_TOTAL } from "./sessionQuery.js";
+import { parseSessionListParams, SESSION_EVENT_TOTAL } from "./sessionQuery.js";
 
 const window = { start_date: "2026-09-01", end_date: "2026-09-30", time_zone: "UTC", filters: "" };
 const listQuery = { ...window, page: 1, limit: 20 };
@@ -41,7 +41,6 @@ describe("buildSessionsQuery paging", () => {
     expect(sql("started")).toContain("ORDER BY session_start DESC, session_id DESC");
     expect(sql("duration", "asc")).toContain("ORDER BY session_duration ASC, session_start ASC, session_id ASC");
     expect(sql("events")).toContain(`ORDER BY ${SESSION_EVENT_TOTAL} DESC`);
-    expect(sql("errors")).toContain("ORDER BY errors DESC");
   });
 
   it("refuses a sort column or direction that is not on the list", () => {
@@ -111,46 +110,14 @@ describe("buildSessionsQuery ranges and views", () => {
   it("applies each saved view as one condition over the aggregated sessions", () => {
     const outer = (view: string) => outerQuery(buildSessionsQuery({ ...listQuery, view }, 1, matcher).query);
 
-    expect(outer("identified")).toContain("AND identified_user_id != ''");
     expect(outer("converted")).toContain("AND notEmpty(converted_goal_ids)");
     expect(outer("bounced")).toContain("AND pageviews = 1");
-    expect(outer("errors")).toContain("AND errors > 0");
-    expect(outer("all")).not.toMatch(/AND (identified_user_id|notEmpty|pageviews = 1|errors > 0)/);
+    expect(outer("all")).not.toMatch(/AND (notEmpty|pageviews = 1)/);
   });
 
   it("still honours identified_only", () => {
     const { query } = buildSessionsQuery({ ...listQuery, identified_only: "true" }, 1);
     expect(outerQuery(query)).toContain("AND identified_user_id != ''");
-  });
-});
-
-describe("replay lookups", () => {
-  it("does not read replay metadata unless the replay view asks for it", () => {
-    expect(buildSessionsQuery(listQuery, 1).query).not.toContain("session_replay_metadata_v2");
-  });
-
-  it("bounds the replay view's scan by the request's window", () => {
-    const { query } = buildSessionsQuery({ ...listQuery, view: "replay" }, 1);
-    const replay = query.slice(query.indexOf("FROM session_replay_metadata_v2"));
-
-    expect(replay).toContain("site_id = {siteId:Int32}");
-    expect(replay).toContain("event_count >= 2");
-    expect(replay).toContain("AND start_time >= toTimeZone(");
-    expect(replay).toContain("toStartOfDay(toDateTime('2026-09-01', 'UTC'))");
-  });
-
-  it("flags a page's rows with a key lookup", () => {
-    expect(REPLAY_LOOKUP_QUERY).toContain("session_id IN ({sessionIds:Array(String)})");
-    expect(REPLAY_LOOKUP_QUERY).toContain("site_id = {siteId:Int32}");
-  });
-
-  it("looks a large page up in slices, and an empty page not at all", () => {
-    const ids = Array.from({ length: 2500 }, (_, index) => `s${index}`);
-    const chunks = chunkIds(ids, 1000);
-
-    expect(chunks.map(chunk => chunk.length)).toEqual([1000, 1000, 500]);
-    expect(chunks.flat()).toEqual(ids);
-    expect(chunkIds([], 1000)).toEqual([]);
   });
 });
 
@@ -246,11 +213,8 @@ describe("buildSessionsSummaryQuery", () => {
     expect(query).toContain(
       "countIf(pageviews <= {maxPageviews:Int32} AND session_duration >= {minDuration:Int32}) AS matching_all"
     );
-    expect(query).toContain(`${inRange} AND identified_user_id != '') AS matching_identified`);
     expect(query).toContain(`${inRange} AND notEmpty(converted_goal_ids)) AS matching_converted`);
     expect(query).toContain(`${inRange} AND pageviews = 1) AS matching_bounced`);
-    expect(query).toContain(`${inRange} AND errors > 0) AS matching_errors`);
-    expect(query).toMatch(/AND session_id IN \([\s\S]*session_replay_metadata_v2[\s\S]*\) AS matching_replay/);
     // An alias named after a column the ranges read would nest the aggregates.
     expect(query).not.toMatch(/AS (session_duration|pageviews|errors)\b,\n\s+avg/);
     expect(query).toContain("avg(session_duration) AS avg_duration");
@@ -300,7 +264,7 @@ describe("toSessionsSummary", () => {
       bounce_rate: 25,
       converted: 2,
       with_errors: 1,
-      matching: { all: 3, identified: 1, replay: 0, converted: 2, bounced: 1, errors: 1 },
+      matching: { all: 3, converted: 2, bounced: 1 },
     });
     expect(summary.days.map(day => [day.day, day.all])).toEqual([
       ["2026-09-30", 3],
@@ -324,7 +288,7 @@ describe("toSessionsSummary", () => {
       bounce_rate: 0,
       converted: 0,
       with_errors: 0,
-      matching: { all: 0, identified: 0, replay: 0, converted: 0, bounced: 0, errors: 0 },
+      matching: { all: 0, converted: 0, bounced: 0 },
       days: [],
     });
   });

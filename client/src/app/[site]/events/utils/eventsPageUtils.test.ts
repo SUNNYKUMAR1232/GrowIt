@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { Goal, SavedFunnel, SiteEventCountPoint } from "../../../../api/analytics/endpoints";
+import { Goal, SiteEventCountPoint } from "../../../../api/analytics/endpoints";
 import { DEFAULT_HIDDEN_TYPES, EVENT_TYPE_SERIES, SERIES_COLORS, seriesColor, totalsByType } from "./eventTypes";
 import { formatShare, groupProperties } from "./properties";
-import { funnelsForEvent, goalsForEvent } from "./usedIn";
+import { goalsForEvent } from "./usedIn";
 
 const goal = (goalId: number, goalType: Goal["goalType"], config: Goal["config"]): Goal => ({
   goalId,
@@ -13,14 +13,6 @@ const goal = (goalId: number, goalType: Goal["goalType"], config: Goal["config"]
   total_conversions: 0,
   total_sessions: 0,
   conversion_rate: 0,
-});
-
-const funnel = (id: number, steps: SavedFunnel["steps"]): SavedFunnel => ({
-  id,
-  name: `Funnel ${id}`,
-  steps,
-  createdAt: "2026-01-01",
-  updatedAt: "2026-01-01",
 });
 
 describe("goalsForEvent", () => {
@@ -39,29 +31,6 @@ describe("goalsForEvent", () => {
   it("is empty for an event nothing measures and while goals are unknown", () => {
     expect(goalsForEvent(goals, "cta_click")).toEqual([]);
     expect(goalsForEvent(undefined, "signup")).toEqual([]);
-  });
-});
-
-describe("funnelsForEvent", () => {
-  const funnels = [
-    funnel(1, [
-      { type: "page", value: "/pricing" },
-      { type: "event", value: "signup" },
-    ]),
-    funnel(2, [
-      { type: "page", value: "signup" },
-      { type: "button_click", value: "signup" },
-    ]),
-    funnel(3, [{ type: "event", value: "signup" }]),
-  ];
-
-  it("returns the funnels with an event step on this name", () => {
-    expect(funnelsForEvent(funnels, "signup").map(item => item.id)).toEqual([1, 3]);
-  });
-
-  it("ignores page and autocapture steps that happen to share the text", () => {
-    expect(funnelsForEvent([funnels[1]], "signup")).toEqual([]);
-    expect(funnelsForEvent(undefined, "signup")).toEqual([]);
   });
 });
 

@@ -1,5 +1,5 @@
 import { Filter } from "@rybbit/shared";
-import { Goal, GoalConfig, GoalType, SavedFunnel } from "@/api/analytics/endpoints";
+import { Goal, GoalConfig, GoalType } from "@/api/analytics/endpoints";
 import { DeltaValue, percentChange, percentDelta, pointDelta } from "@/lib/delta";
 import { isAutocaptureTargetType, resolvePropertyFilters } from "@/lib/events";
 
@@ -175,28 +175,6 @@ export function goalPivotFilters(goal: { goalType: GoalType; config: GoalConfig 
 
   const regex = pathPatternToRegex(pattern);
   return regex.length > MAX_REGEX_FILTER_LENGTH ? null : [{ parameter: "pathname", type: "regex", value: [regex] }];
-}
-
-export interface FunnelRef {
-  funnel: SavedFunnel;
-  /** 1-based position of the matching step. */
-  step: number;
-  of: number;
-}
-
-/**
- * Saved funnels with a step that targets the same thing as the goal: the same
- * page pattern, the same event, or the same autocapture type and pattern.
- */
-export function funnelRefs(goal: { goalType: GoalType; config: GoalConfig }, funnels: SavedFunnel[]): FunnelRef[] {
-  const stepType = goal.goalType === "path" ? "page" : goal.goalType;
-  const pattern = goalPattern(goal);
-  if (!pattern && !isAutocaptureTargetType(goal.goalType)) return [];
-
-  return funnels.flatMap(funnel => {
-    const index = funnel.steps.findIndex(step => step.type === stepType && (step.value ?? "") === pattern);
-    return index < 0 ? [] : [{ funnel, step: index + 1, of: funnel.steps.length }];
-  });
 }
 
 /** "4.73%": a 0–1 rate at the page's precision. */

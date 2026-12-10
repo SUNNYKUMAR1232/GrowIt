@@ -1,12 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { getSubscriptionInner } from "../../api/stripe/getSubscription.js";
-import { clickhouse } from "../../db/clickhouse/clickhouse.js";
 import { db } from "../../db/postgres/postgres.js";
 import { importStatus, sites } from "../../db/postgres/schema.js";
 import { IS_CLOUD } from "../../lib/const.js";
 import { validateIPPattern } from "../../lib/ipUtils.js";
-import { detectPlatform } from "../lifecycleEmails/platformDetect.js";
 import { usageService } from "../usageService.js";
 import { siteConfig, type SiteConfigData } from "../../lib/siteConfig.js";
 
@@ -316,7 +314,6 @@ class SiteConfigurationLifecycle {
         throw error;
       }
     });
-    if (siteType === "web") this.detectSitePlatform(createdSite);
     // A site added to an organization with no plan must stop collecting now, not at the next
     // usage check.
     usageService.requestOrganizationRefresh(createdSite.organizationId);
@@ -432,21 +429,8 @@ class SiteConfigurationLifecycle {
     });
 
     siteConfig.invalidate(claimedSite);
-    this.detectSitePlatform(claimedSite);
     usageService.requestOrganizationRefresh(claimedSite.organizationId);
     return claimedSite;
-  }
-
-  private detectSitePlatform(site: SiteRow): void {
-    // Inspect only after authenticated ownership has committed. Public
-    // creation must never fetch a caller-supplied domain.
-    void detectPlatform(site.domain)
-      .then(platform =>
-        platform
-          ? db.update(sites).set({ detectedPlatform: platform.key }).where(eq(sites.siteId, site.siteId))
-          : undefined
-      )
-      .catch(() => {});
   }
 
   async update(siteId: number, input: UpdateSiteConfigurationInput): Promise<SiteConfigData> {
@@ -549,47 +533,16 @@ class SiteConfigurationLifecycle {
 
       await tx.delete(importStatus).where(eq(importStatus.siteId, siteId));
       await tx.delete(sites).where(eq(sites.siteId, siteId));
-      await this.deleteReplayData(siteId);
       siteConfig.invalidate(site);
       return true;
     });
   }
 
-  private async deleteReplayData(siteId: number): Promise<void> {
-    // A lightweight DELETE is a mutation, and mutations on a table run one at a
-    // time. The replay tables also take the identity backfill's UPDATE
-    // mutations, so a DELETE that waits for completion (the default,
-    // lightweight_deletes_sync=2) can sit behind them for an hour. In prod
-    // that ran past the client's 300s timeout, so the Postgres delete rolled
-    // back and the site couldn't be deleted. With 0 the server returns once
-    // the mutation is queued. ClickHouse keeps queued mutations across
-    // restarts, so the replay rows are still removed later.
-    const settings = { lightweight_deletes_sync: "0" };
-    await Promise.all([
-      clickhouse.command({
-        query: "DELETE FROM session_replay_events WHERE site_id = {id:UInt32}",
-        query_params: { id: siteId },
-        clickhouse_settings: settings,
-      }),
-      clickhouse.command({
-        query: "DELETE FROM session_replay_metadata_v2 WHERE site_id = {id:UInt32}",
-        query_params: { id: siteId },
-        clickhouse_settings: settings,
-      }),
-    ]);
-  }
-
   async delete(siteId: number): Promise<void> {
     const site = await this.findSite(siteId);
-    // Delete the Postgres rows first so a constraint failure can't leave the
-    // Site in place with its replays already wiped. import_status is the one
-    // table whose foreign key to sites doesn't cascade. Replay cleanup is
-    // queued inside the transaction, so a failure to queue it rolls the Site
-    // back.
     await db.transaction(async tx => {
       await tx.delete(importStatus).where(eq(importStatus.siteId, siteId));
       await tx.delete(sites).where(eq(sites.siteId, siteId));
-      await this.deleteReplayData(siteId);
     });
     siteConfig.invalidate(site);
   }

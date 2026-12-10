@@ -18,7 +18,6 @@ import { USER_ORGANIZATIONS_QUERY_KEY, useUserOrganizations } from "../../../../
 import { authClient } from "../../../../lib/auth";
 import { useConfigs } from "../../../../lib/configs";
 import { BACKEND_URL, IS_CLOUD } from "../../../../lib/const";
-import { trackAdEvent } from "../../../../lib/trackAdEvent";
 import { userStore } from "../../../../lib/userStore";
 import { cn } from "../../../../lib/utils";
 import { AccountStep } from "../../../signup/components/AccountStep";
@@ -170,7 +169,6 @@ export function ClaimSiteDialog({
 
       if (data?.user) {
         userStore.setState({ user: data.user });
-        trackAdEvent("signup");
         await createOrganizationAndClaim();
         if (!IS_CLOUD) finish();
       }
@@ -233,7 +231,6 @@ export function ClaimSiteDialog({
         throw new Error(checkoutData.error || t("Failed to create checkout session"));
       }
 
-      trackAdEvent("checkout", { tier: selectedTierPrice.name });
       setCheckoutClientSecret(checkoutData.clientSecret);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

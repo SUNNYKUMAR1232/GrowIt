@@ -1,7 +1,5 @@
 import { render } from "@react-email/components";
 import { Resend } from "resend";
-import type { SiteReport, WeeklyDigest } from "../../services/weekyReports/weeklyReportTypes.js";
-import { welcome } from "../../services/lifecycleEmails/lifecycleContent.js";
 import { IS_CLOUD } from "../const.js";
 import { signExpiringPayload } from "../signedToken.js";
 import { letterText, type Letter } from "./letter.js";
@@ -24,8 +22,6 @@ import {
 import { SiteTransferEmail, type SiteTransferEmailProps } from "./templates/SiteTransferEmail.js";
 import { TrialGraceEmail, trialGraceSubject, type TrialGraceEmailProps } from "./templates/TrialGraceEmail.js";
 import { VerifyEmailEmail } from "./templates/VerifyEmailEmail.js";
-import { WeeklyDigestEmail, weeklyDigestSubject } from "./templates/WeeklyDigestEmail.js";
-import { WeeklyReportEmail, weeklyReportSubject } from "./templates/WeeklyReportEmail.js";
 
 let resend: Resend | undefined;
 let marketingAudienceId: string | null = null;
@@ -240,66 +236,8 @@ export const sendPaymentFailedEmail = async (email: string, props: PaymentFailed
   await sendEmail(email, paymentFailedSubject(props), html, { idempotencyKey });
 };
 
-/**
- * Signed one-click link that turns off weekly reports for one user, used in the
- * report footer and its List-Unsubscribe header. Same 2-year TTL as the
- * marketing link: it has to keep working from old emails.
- */
-export const weeklyReportUnsubscribeUrl = (userId: string): string => {
-  const { exp, sig } = signExpiringPayload(`unsubscribe-reports:${userId}`, 2 * 365 * 24 * 3600);
-  return `${process.env.BASE_URL}/api/user/unsubscribe-reports-oneclick?userId=${encodeURIComponent(userId)}&exp=${exp}&sig=${sig}`;
-};
-
-const listUnsubscribeHeaders = (unsubscribeUrl: string) => ({
-  "List-Unsubscribe": `<${unsubscribeUrl}>`,
-  "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-});
-
-export const sendWeeklyReportEmail = async ({
-  email,
-  userId,
-  site,
-}: {
-  email: string;
-  userId: string;
-  site: SiteReport;
-}) => {
-  const unsubscribeUrl = weeklyReportUnsubscribeUrl(userId);
-  const html = await render(WeeklyReportEmail({ site, unsubscribeUrl }));
-  await sendEmail(email, weeklyReportSubject(site), html, { headers: listUnsubscribeHeaders(unsubscribeUrl) });
-};
-
-export const sendWeeklyDigestEmail = async ({
-  email,
-  userId,
-  digest,
-}: {
-  email: string;
-  userId: string;
-  digest: WeeklyDigest;
-}) => {
-  const unsubscribeUrl = weeklyReportUnsubscribeUrl(userId);
-  const html = await render(WeeklyDigestEmail({ digest, unsubscribeUrl }));
-  await sendEmail(email, weeklyDigestSubject(digest), html, { headers: listUnsubscribeHeaders(unsubscribeUrl) });
-};
-
-export const sendWelcomeEmail = async (email: string, name?: string) => {
-  if (!resend) return;
-
-  const letter = welcome(name);
-  try {
-    const { error } = await resend.emails.send({
-      from: BILL_FROM,
-      replyTo: REPLY_TO,
-      to: email,
-      subject: letter.subject,
-      html: await render(LetterEmail({ letter })),
-      text: letterText(letter),
-    });
-    if (error) throw new ResendRequestError("welcome email send", error);
-  } catch (error) {
-    console.error("Failed to send welcome email:", error);
-  }
+export const sendWelcomeEmail = async (_email: string, _name?: string) => {
+  // Lifecycle welcome emails removed in Rybbit Lite
 };
 
 /**

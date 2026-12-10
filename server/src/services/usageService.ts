@@ -22,7 +22,6 @@ import {
   subscriptionIncludesReplay,
   SubscriptionInfo,
 } from "../lib/subscriptionUtils.js";
-import { trialGraceEmails } from "./trialGrace/trialGraceEmails.js";
 
 type UsageUpdateCallback = () => void;
 
@@ -329,36 +328,7 @@ class UsageService {
    * Returns a map of site_id -> replay count; empty on failure so quota enforcement fails open.
    */
   private async getAllSiteReplayCounts(): Promise<Map<number, number>> {
-    try {
-      const periodStart = this.getStartOfMonth();
-
-      const result = await clickhouse.query({
-        query: `
-          SELECT
-            site_id,
-            uniq(session_id) as count
-          FROM session_replay_metadata_v2
-          WHERE start_time >= toDate({periodStart:String})
-          GROUP BY site_id
-        `,
-        format: "JSONEachRow",
-        query_params: {
-          periodStart: periodStart,
-        },
-      });
-
-      const rows = await processResults<{ site_id: number; count: string }>(result);
-
-      const replayCountMap = new Map<number, number>();
-      for (const row of rows) {
-        replayCountMap.set(row.site_id, parseInt(String(row.count), 10));
-      }
-
-      return replayCountMap;
-    } catch (error) {
-      this.logger.error(error as Error, "Error querying ClickHouse for replay counts");
-      return new Map();
-    }
+    return new Map();
   }
 
   /**
@@ -530,13 +500,7 @@ class UsageService {
             }
           }
 
-          if (subscription.source === "free" && subscription.trialGrace) {
-            try {
-              await trialGraceEmails.sendDue(orgData, subscription.trialGrace, orgSites);
-            } catch (error) {
-              this.logger.error({ err: error, organizationId: orgData.id }, "Failed to send trial grace emails");
-            }
-          }
+          // trial grace emails removed in Rybbit Lite
 
           // The emails above awaited; a refresh may have landed with newer data meanwhile.
           if (this.refreshedSince(orgData.id, runStartedAt)) continue;

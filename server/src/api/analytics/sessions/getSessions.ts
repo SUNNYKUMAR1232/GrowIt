@@ -1,7 +1,6 @@
 import { FilterParams } from "@rybbit/shared";
 import { FastifyReply, FastifyRequest } from "fastify";
 import { getSessionFilterStatement } from "../utils/sessionFilters.js";
-import { enrichWithTraits } from "../utils/utils.js";
 import { getTimeStatement } from "../utils/timeWindow.js";
 import { analyticsRoute, runAnalyticsQuery, QuerySpec } from "../utils/analyticsQuery.js";
 import { getSessionGoalMatcher, resolveSessionGoals, SessionGoal, SessionGoalMatcher } from "./sessionGoals.js";
@@ -11,7 +10,6 @@ import {
   buildSessionOrder,
   buildViewCondition,
   parseSessionListParams,
-  REPLAY_LOOKUP_QUERY,
   sessionListParamsSchema,
 } from "./sessionQuery.js";
 
@@ -57,7 +55,6 @@ export type GetSessionsResponse = {
   ip: string;
   lat: number;
   lon: number;
-  has_replay: number;
   // Goals the session completed, the most recent conversion first. Present
   // when the request asked for goals (include_goals, or the converted view).
   converted_goals?: SessionGoal[];
@@ -89,9 +86,6 @@ export interface GetSessionsRequest {
 const DEFAULT_LIMIT = 100;
 // The Globe timeline pages through sessions 10,000 at a time; nothing asks for more.
 const MAX_LIMIT = 10_000;
-// Session ids per replay lookup. Query parameters travel in the request URL,
-// so a 10,000-row page is looked up in slices rather than as one long list.
-const REPLAY_LOOKUP_CHUNK = 1000;
 
 const NO_GOALS: SessionGoalMatcher = { goals: [], expression: "emptyArrayUInt32()" };
 
@@ -154,28 +148,10 @@ export const buildSessionsQuery = (
   };
 };
 
-type SessionRow = Omit<GetSessionsResponse[number], "traits" | "has_replay" | "converted_goals"> & {
+type SessionRow = Omit<GetSessionsResponse[number], "traits" | "converted_goals"> & {
   converted_goal_ids: number[];
   last_goal_ids: number[];
 };
-
-/** Slices of at most `size` ids, in order. */
-export const chunkIds = (ids: string[], size: number): string[][] =>
-  Array.from({ length: Math.ceil(ids.length / size) }, (_, index) => ids.slice(index * size, (index + 1) * size));
-
-/**
- * Which of these sessions have a replay. A key lookup for the rows of one page,
- * instead of the join that used to read all of the site's replay metadata on
- * every list request.
- */
-async function findSessionsWithReplay(siteId: number, sessionIds: string[]): Promise<Set<string>> {
-  const found = await Promise.all(
-    chunkIds(sessionIds, REPLAY_LOOKUP_CHUNK).map(ids =>
-      runAnalyticsQuery<{ session_id: string }>({ query: REPLAY_LOOKUP_QUERY, params: { siteId, sessionIds: ids } })
-    )
-  );
-  return new Set(found.flat().map(row => row.session_id));
-}
 
 export const getSessions = analyticsRoute<GetSessionsRequest>(
   "sessions",
@@ -192,22 +168,14 @@ export const getSessions = analyticsRoute<GetSessionsRequest>(
     const matcher = wantsGoals ? await getSessionGoalMatcher(siteId, req) : NO_GOALS;
     const rows = await runAnalyticsQuery<SessionRow>(buildSessionsQuery(req.query, siteId, matcher));
 
-    const withReplay = await findSessionsWithReplay(
-      siteId,
-      rows.map(row => row.session_id)
-    );
-
     const data = rows.map(({ converted_goal_ids, last_goal_ids, ...row }) => ({
       ...row,
-      has_replay: withReplay.has(row.session_id) ? 1 : 0,
+      traits: null,
       ...(wantsGoals
         ? { converted_goals: resolveSessionGoals(matcher, last_goal_ids ?? [], converted_goal_ids ?? []) }
         : {}),
     }));
 
-    // Enrich with traits from Postgres
-    const dataWithTraits = await enrichWithTraits(data, siteId);
-
-    return res.send({ data: dataWithTraits });
+    return res.send({ data });
   }
 );

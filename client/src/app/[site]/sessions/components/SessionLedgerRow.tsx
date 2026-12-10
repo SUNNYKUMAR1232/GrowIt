@@ -9,8 +9,6 @@ import { MouseEvent, useState } from "react";
 import { GetSessionsResponse } from "@/api/analytics/endpoints";
 import { Avatar } from "@/components/Avatar";
 import { ChannelIcon, extractDomain, getDisplayName } from "@/components/Channel";
-import { IdentifiedBadge } from "@/components/IdentifiedBadge";
-import { ReplayDrawer } from "@/components/Sessions/ReplayDrawer";
 import { sessionEventCount } from "@/components/Sessions/sessionEventCount";
 import {
   BrowserTooltipIcon,
@@ -150,20 +148,17 @@ export function SessionLedgerRow({ session, showGoals, showReplay, groupedByDay 
   );
 
   const user = (
-    <Link href={userHref} onClick={stop} className="flex min-w-0 items-center gap-2">
+    <div className="flex min-w-0 items-center gap-2">
       <Avatar size={20} id={session.user_id} lastActiveTime={DateTime.fromSQL(session.session_end, { zone: "utc" })} />
       <span
         className={cn(
-          "truncate hover:underline",
+          "truncate",
           isIdentified ? "font-medium text-neutral-900 dark:text-neutral-100" : "text-neutral-700 dark:text-neutral-300"
         )}
       >
         {getUserDisplayName(session)}
       </span>
-      {isIdentified && (
-        <IdentifiedBadge traits={session.traits} userId={session.identified_user_id} className="shrink-0 px-1 py-px" />
-      )}
-    </Link>
+    </div>
   );
 
   const marks = (
@@ -373,11 +368,8 @@ export function SessionLedgerRow({ session, showGoals, showReplay, groupedByDay 
         <SessionLedgerDetails
           session={session}
           userHref={userHref}
-          onWatchReplay={hasReplay ? () => setReplayOpen(true) : undefined}
         />
       )}
-
-      {hasReplay && <ReplayDrawer sessionId={session.session_id} open={replayOpen} onOpenChange={setReplayOpen} />}
     </>
   );
 }

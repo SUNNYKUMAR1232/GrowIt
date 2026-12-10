@@ -5,22 +5,11 @@ import { getSiteRouteContext } from "@/lib/siteRoute";
 // to that site's main page.
 const SITE_SECTION_ROUTES = new Set([
   "main",
-  "pages",
   "globe",
-  "bots",
   "sessions",
-  "replay",
-  "users",
   "events",
   "goals",
-  "funnels",
-  "journeys",
   "retention",
-  "errors",
-  "performance",
-  "api-playground",
-  "query",
-  "dashboards",
 ]);
 
 // Site pages that mount a DateSelector. The palette offers date presets only
@@ -28,21 +17,11 @@ const SITE_SECTION_ROUTES = new Set([
 // can see. Keep in sync with the pages that render <SubHeader> or <DateSelector>.
 const DATE_SELECTOR_ROUTES = new Set([
   "main",
-  "pages",
   "globe",
-  "bots",
   "sessions",
-  "replay",
-  "users",
-  "user",
   "events",
   "goals",
-  "funnels",
-  "journeys",
   "retention",
-  "errors",
-  "performance",
-  "experiments",
 ]);
 
 const isNumericId = (segment: string | null): segment is string => !!segment && /^\d+$/.test(segment);
@@ -59,8 +38,6 @@ export function hasDateSelector(pathname: string): boolean {
 
   const { siteId, route } = getSiteRouteContext(pathname);
   if (!isNumericId(siteId) || !route) return false;
-  // The dashboards list has no range; an open dashboard does.
-  if (route === "dashboards") return pathname.split("/").filter(Boolean).length > 2;
   return DATE_SELECTOR_ROUTES.has(route);
 }
 

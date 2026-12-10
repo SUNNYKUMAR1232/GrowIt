@@ -1,18 +1,5 @@
-import {
-  BasePayload,
-  FeatureFlagAssignment,
-  ScriptConfig,
-  TrackingPayload,
-  WebVitalsData,
-  SessionReplayBatch,
-  SessionReplayBatchResult,
-  ButtonClickProperties,
-  CopyProperties,
-  FormSubmitProperties,
-  InputChangeProperties,
-} from "./types.js";
+import { BasePayload, FeatureFlagAssignment, ScriptConfig, TrackingPayload } from "./types.js";
 import { findMatchingPattern, truncateText } from "./utils.js";
-import { SessionReplayRecorder } from "./sessionReplay.js";
 import { getBotScore, getBotSignalMask } from "./botSignals.js";
 import { getTrackedPathname } from "./url.js";
 
@@ -27,33 +14,17 @@ const MAX_PAGE_TITLE_LENGTH = 512;
 const MAX_PROPERTIES_LENGTH = 2048;
 const MAX_OUTBOUND_TEXT_LENGTH = 500;
 
-// Browsers cap the bodies of a page's in-flight keepalive requests at 64 KiB in
-// total, and the tracker's own events need some of it while the page unloads.
-const REPLAY_KEEPALIVE_BUDGET_BYTES = 48 * 1024;
-
-// Answers to a replay batch that mean the server stored none of it: a timeout,
-// a rate limit, or a backend it couldn't reach. A 500 can come after the
-// batch's events were written (its metadata insert failed), and sending it
-// again would store them twice; any other 4xx would only be refused again.
-const RETRYABLE_REPLAY_STATUSES = [408, 429, 502, 503, 504];
-
 export class Tracker {
   private config: ScriptConfig;
   private customUserId: string | null = null;
-  private sessionReplayRecorder?: SessionReplayRecorder;
   private errorDedupeCache: Map<string, number> = new Map();
   private errorDedupeLastCleanup = 0;
   private exposedFeatureFlags = new Set<string>();
   private lastPageviewUrl: string;
-  private replayKeepaliveBytesInFlight = 0;
   constructor(config: ScriptConfig) {
     this.config = config;
     this.lastPageviewUrl = this.getPageviewUrl();
     this.loadUserId();
-
-    if (config.enableSessionReplay) {
-      this.initializeSessionReplay();
-    }
   }
 
   private serializeFeatureFlagValue(value: unknown): string {
@@ -143,66 +114,6 @@ export class Tracker {
       }
     } catch (e) {
       // localStorage not available
-    }
-  }
-
-  private async initializeSessionReplay(): Promise<void> {
-    try {
-      this.sessionReplayRecorder = new SessionReplayRecorder(this.config, this.customUserId || "", batch =>
-        this.sendSessionReplayBatch(batch)
-      );
-      await this.sessionReplayRecorder.initialize();
-    } catch (error) {
-      console.error("Failed to initialize session replay:", error);
-    }
-  }
-
-  /**
-   * Resolves once the server has dealt with the batch (stored or deliberately
-   * skipped it); rejects when it is worth sending again, which the recorder does.
-   * Every batch that fits what is left of the keepalive budget is sent with
-   * keepalive, so a navigation can't cancel it: a batch already on its way
-   * when the page hides is out of the buffer that pagehide flushes.
-   */
-  private async sendSessionReplayBatch(batch: SessionReplayBatch): Promise<SessionReplayBatchResult | void> {
-    const body = JSON.stringify(batch);
-    const keepaliveRoom = REPLAY_KEEPALIVE_BUDGET_BYTES - this.replayKeepaliveBytesInFlight;
-    // UTF-8 never takes fewer bytes than UTF-16 units, so a long body is ruled
-    // out without encoding it.
-    const keepaliveBytes = body.length <= keepaliveRoom ? new Blob([body]).size : Infinity;
-    const useKeepalive = keepaliveBytes <= keepaliveRoom;
-    if (useKeepalive) this.replayKeepaliveBytesInFlight += keepaliveBytes;
-
-    let response: Response;
-    try {
-      response = await fetch(`${this.config.analyticsHost}/session-replay/record/${this.config.siteId}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body,
-        mode: "cors",
-        keepalive: useKeepalive,
-      });
-    } catch (error) {
-      console.error("Failed to send session replay batch:", error);
-      throw error;
-    } finally {
-      if (useKeepalive) this.replayKeepaliveBytesInFlight -= keepaliveBytes;
-    }
-
-    if (!response.ok) {
-      if (RETRYABLE_REPLAY_STATUSES.includes(response.status)) {
-        throw new Error(`Session replay batch failed with status ${response.status}`);
-      }
-      return;
-    }
-
-    // Some skip responses are plain text; only a JSON body can carry a stop signal.
-    try {
-      return (await response.json()) as SessionReplayBatchResult;
-    } catch {
-      return;
     }
   }
 
@@ -384,254 +295,9 @@ export class Tracker {
     this.track("outbound", "", properties);
   }
 
-  trackWebVitals(vitals: WebVitalsData): void {
-    const basePayload = this.createBasePayload();
-    if (!basePayload) {
-      return;
-    }
-
-    const payload: TrackingPayload = {
-      ...basePayload,
-      type: "performance",
-      event_name: "web-vitals",
-      ...vitals,
-    };
-
-    this.sendTrackingData(payload);
-  }
-
-  trackError(error: Error, additionalInfo: Record<string, any> = {}): void {
-    // Ignore known noisy browser warnings that aren't actionable app errors.
-    const message = error?.message || "";
-    if (
-      message.includes("ResizeObserver loop completed with undelivered notifications") ||
-      message.includes("ResizeObserver loop limit exceeded")
-    ) {
-      return;
-    }
-
-    // Industry-standard filtering: Only track errors from the same origin to avoid noise from third-party scripts
-    const currentOrigin = window.location.origin;
-    const filename = additionalInfo.filename || "";
-    const errorStack = error.stack || "";
-
-    // Primary check: Use filename if available (most reliable)
-    if (filename) {
-      try {
-        const fileUrl = new URL(filename);
-        if (fileUrl.origin !== currentOrigin) {
-          return; // Skip third-party script errors
-        }
-      } catch (e) {
-        // If filename is not a valid URL, it might be a relative path or browser-generated
-        // In this case, we'll continue to the stack check
-      }
-    }
-
-    // Fallback check: Use stack trace if filename check was inconclusive
-    else if (errorStack) {
-      // Check if stack contains any reference to the current origin
-      if (!errorStack.includes(currentOrigin)) {
-        return; // Skip third-party script errors
-      }
-    }
-
-    // If neither filename nor stack can determine origin, track the error
-    // This covers cases like NetworkError where the source is unclear but could be first-party
-
-    // Dedupe identical errors within a short window to prevent spam.
-    const dedupeKeyParts = [
-      error.name || "Error",
-      message,
-      additionalInfo.filename || "",
-      additionalInfo.lineno ?? "",
-      additionalInfo.colno ?? "",
-    ];
-    const dedupeKey = dedupeKeyParts.join("|");
-    const now = Date.now();
-    const dedupeWindowMs = 60_000;
-    const lastSeen = this.errorDedupeCache.get(dedupeKey);
-    if (lastSeen && now - lastSeen < dedupeWindowMs) {
-      return;
-    }
-    this.errorDedupeCache.set(dedupeKey, now);
-
-    // Periodically prune old keys to avoid unbounded growth.
-    const pruneAfterMs = 10 * 60_000;
-    if (now - this.errorDedupeLastCleanup > dedupeWindowMs) {
-      for (const [key, ts] of this.errorDedupeCache.entries()) {
-        if (now - ts > pruneAfterMs) {
-          this.errorDedupeCache.delete(key);
-        }
-      }
-      this.errorDedupeLastCleanup = now;
-    }
-
-    const errorProperties: Record<string, any> = {
-      message: error.message?.substring(0, 500) || "Unknown error", // Truncate to 500 chars
-      stack: errorStack.substring(0, 2000) || "", // Truncate to 2000 chars
-    };
-
-    // Only include properties if they have meaningful values
-    if (filename) {
-      errorProperties.fileName = filename;
-    }
-
-    if (additionalInfo.lineno) {
-      const lineNum =
-        typeof additionalInfo.lineno === "string" ? parseInt(additionalInfo.lineno, 10) : additionalInfo.lineno;
-      if (lineNum && lineNum !== 0) {
-        errorProperties.lineNumber = lineNum;
-      }
-    }
-
-    if (additionalInfo.colno) {
-      const colNum =
-        typeof additionalInfo.colno === "string" ? parseInt(additionalInfo.colno, 10) : additionalInfo.colno;
-      if (colNum && colNum !== 0) {
-        errorProperties.columnNumber = colNum;
-      }
-    }
-
-    // Add any other additional info
-    for (const key in additionalInfo) {
-      if (!["lineno", "colno"].includes(key) && additionalInfo[key] !== undefined) {
-        errorProperties[key] = additionalInfo[key];
-      }
-    }
-
-    this.track("error", error.name || "Error", errorProperties);
-  }
-
-  trackButtonClick(properties: ButtonClickProperties): void {
-    this.track("button_click", "", properties);
-  }
-
-  trackCopy(properties: CopyProperties): void {
-    this.track("copy", "", properties);
-  }
-
-  trackFormSubmit(properties: FormSubmitProperties): void {
-    this.track("form_submit", "", properties);
-  }
-
-  trackInputChange(properties: InputChangeProperties): void {
-    this.track("input_change", "", properties);
-  }
-
-  identify(userId: string, traits?: Record<string, unknown>): void {
-    if (typeof userId !== "string" || userId.trim() === "") {
-      console.error("User ID must be a non-empty string");
-      return;
-    }
-
-    this.customUserId = userId.trim();
-    try {
-      localStorage.setItem(`${this.config.namespace}-user-id`, this.customUserId);
-    } catch (e) {
-      console.warn("Could not persist user ID to localStorage");
-    }
-
-    // Send identify event to server (creates alias and stores traits)
-    void this.sendIdentifyEvent(this.customUserId, traits, true).then(() => this.refreshFeatureFlags());
-
-    // Update session replay recorder with new user ID
-    if (this.sessionReplayRecorder) {
-      this.sessionReplayRecorder.updateUserId(this.customUserId);
-    }
-  }
-
-  setTraits(traits: Record<string, unknown>): void {
-    if (!traits || typeof traits !== "object") {
-      console.error("Traits must be an object");
-      return;
-    }
-
-    const userId = this.customUserId;
-    if (!userId) {
-      console.warn("Cannot set traits without identifying user first. Call identify() first.");
-      return;
-    }
-
-    void this.sendIdentifyEvent(userId, traits, false).then(() => this.refreshFeatureFlags());
-  }
-
-  private async sendIdentifyEvent(
-    userId: string,
-    traits?: Record<string, unknown>,
-    isNewIdentify: boolean = true
-  ): Promise<void> {
-    try {
-      await fetch(`${this.config.analyticsHost}/identify`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          site_id: this.config.siteId,
-          user_id: userId,
-          traits: traits,
-          is_new_identify: isNewIdentify,
-        }),
-        mode: "cors",
-        keepalive: true,
-      });
-    } catch (error) {
-      console.error("Failed to send identify event:", error);
-    }
-  }
-
-  clearUserId(): void {
-    this.customUserId = null;
-    try {
-      localStorage.removeItem(`${this.config.namespace}-user-id`);
-    } catch (e) {
-      // localStorage not available
-    }
-
-    if (this.sessionReplayRecorder) {
-      this.sessionReplayRecorder.updateUserId("");
-    }
-
-    void this.refreshFeatureFlags();
-  }
-
-  getUserId(): string | null {
-    return this.customUserId;
-  }
-
-  // Session Replay methods
-  startSessionReplay(): void {
-    if (this.sessionReplayRecorder) {
-      this.sessionReplayRecorder.startRecording();
-    } else {
-      console.warn("Session replay not initialized");
-    }
-  }
-
-  stopSessionReplay(): void {
-    if (this.sessionReplayRecorder) {
-      this.sessionReplayRecorder.stopRecording();
-    }
-  }
-
-  isSessionReplayActive(): boolean {
-    return this.sessionReplayRecorder?.isActive() ?? false;
-  }
-
   // Handle page changes for SPA
-  onPageChange(): void {
-    void this.refreshFeatureFlags();
-
-    if (this.sessionReplayRecorder) {
-      this.sessionReplayRecorder.onPageChange();
-    }
-  }
+  onPageChange(): void {}
 
   // Cleanup
-  cleanup(): void {
-    if (this.sessionReplayRecorder) {
-      this.sessionReplayRecorder.cleanup();
-    }
-  }
+  cleanup(): void {}
 }

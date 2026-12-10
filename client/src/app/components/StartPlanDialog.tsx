@@ -7,7 +7,6 @@ import { CheckoutModal } from "@/components/subscription/components/CheckoutModa
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { createCheckoutSession } from "@/lib/subscription/checkout";
 import { EVENT_TIERS, findPriceForTier } from "@/lib/subscription/planUtils";
-import { trackAdEvent } from "@/lib/trackAdEvent";
 import { PlanStep } from "../signup/components/PlanStep";
 
 /**
@@ -52,7 +51,6 @@ export function StartPlanDialog({
     setError("");
     try {
       const clientSecret = await createCheckoutSession({ priceId: price.priceId, organizationId, returnPath });
-      trackAdEvent("checkout", { tier: price.name });
       setCheckoutClientSecret(clientSecret);
       onOpenChange(false);
     } catch (checkoutError) {

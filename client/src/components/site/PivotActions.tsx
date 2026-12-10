@@ -1,7 +1,7 @@
 "use client";
 
 import { Filter } from "@rybbit/shared";
-import { BookmarkPlus, Rewind, User, Video } from "lucide-react";
+import { BookmarkPlus, Rewind } from "lucide-react";
 import { useExtracted } from "next-intl";
 import Link from "next/link";
 import { KeyboardEvent, MouseEvent, ReactNode, useState } from "react";
@@ -9,14 +9,13 @@ import { SegmentDialog } from "@/app/[site]/components/SubHeader/Filters/Segment
 import { Button } from "@/components/ui/button";
 import { useCanOnSite } from "@/hooks/usePermissions";
 import { usePivotHref } from "@/hooks/usePivotHref";
-import { useReplayAvailable } from "@/hooks/useReplayAvailable";
 import { canPivot, mergeFilters } from "@/lib/pivots";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 export type PivotAction = "sessions" | "users" | "replays" | "segment";
 
-const DEFAULT_ACTIONS: PivotAction[] = ["sessions", "users", "replays"];
+const DEFAULT_ACTIONS: PivotAction[] = ["sessions"];
 
 export interface PivotButtonProps {
   /** A 16px icon. The button sizes it. */
@@ -67,16 +66,6 @@ export function PivotButton({ icon, label, href, onClick, showLabel = true, clas
     >
       {content}
     </Button>
-  );
-}
-
-function ReplaysPivot({ href, label, showLabel }: { href: string; label: string; showLabel: boolean }) {
-  const replayAvailable = useReplayAvailable();
-  if (!replayAvailable) return null;
-
-  // Desktop only, like the sidebar's Replay item.
-  return (
-    <PivotButton icon={<Video />} label={label} href={href} showLabel={showLabel} className="hidden md:inline-flex" />
   );
 }
 
@@ -167,14 +156,10 @@ export function PivotActions({
         if (!canPivot(action, filters)) return null;
 
         const href = pivotHref(action, filters);
-        if (action === "replays") {
-          return <ReplaysPivot key={action} href={href} label={t("Replays")} showLabel={showLabels} />;
+        if (action === "replays" || action === "users") {
+          return null;
         }
-        return action === "sessions" ? (
-          <PivotButton key={action} icon={<Rewind />} label={t("Sessions")} href={href} showLabel={showLabels} />
-        ) : (
-          <PivotButton key={action} icon={<User />} label={t("Users")} href={href} showLabel={showLabels} />
-        );
+        return <PivotButton key={action} icon={<Rewind />} label={t("Sessions")} href={href} showLabel={showLabels} />;
       })}
       {children}
     </div>

@@ -7,7 +7,6 @@ import {
   PRESET_GROUPS,
   usePresetLabels,
 } from "@/components/DateSelector/presets";
-import { SKIP_SECONDS } from "@/components/replay/player/utils/replayUtils";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { isShortcutSheetKey, keepEscapeInOverlay, keepKeysInOverlay, useApplePlatform } from "./keys";
 import { KeyCaps } from "./KeyCaps";
@@ -21,20 +20,10 @@ export function ShortcutSheet({ open }: { open: boolean }) {
   const presetLabels = usePresetLabels();
   const apple = useApplePlatform();
   const mod = apple === false ? t("Ctrl") : "⌘";
-  const skipSeconds = String(SKIP_SECONDS / 1000);
 
   const general: Shortcut[] = [
     { label: t("Open command palette"), keys: [mod, "K"] },
     { label: t("Show keyboard shortcuts"), keys: ["?"] },
-  ];
-  const replay: Shortcut[] = [
-    { label: t("Back {seconds} seconds", { seconds: skipSeconds }), keys: ["←"] },
-    { label: t("Forward {seconds} seconds", { seconds: skipSeconds }), keys: ["→"] },
-    { label: t("Play or pause"), keys: [t("Space")] },
-  ];
-  const dashboard: Shortcut[] = [
-    { label: t("Save changes"), keys: [mod, "S"] },
-    { label: t("Cancel editing"), keys: [t("Esc")] },
   ];
   // In menu order rather than key order, so the list reads like the date selector.
   const dateRange: Shortcut[] = [
@@ -67,8 +56,6 @@ export function ShortcutSheet({ open }: { open: boolean }) {
         <div className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
           <div className="space-y-6">
             <ShortcutSection title={t("General")} shortcuts={general} />
-            <ShortcutSection title={t("Session replay")} shortcuts={replay} />
-            <ShortcutSection title={t("Dashboard editing")} shortcuts={dashboard} />
           </div>
           <ShortcutSection title={t("Date range")} shortcuts={dateRange} />
         </div>

@@ -34,9 +34,7 @@ import { useTheme } from "next-themes";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useGetSite, useGetSitesFromOrg } from "@/api/admin/hooks/useSites";
-import { useGetFunnels } from "@/api/analytics/hooks/funnels/useGetFunnels";
 import { useGetGoals } from "@/api/analytics/hooks/goals/useGetGoals";
-import { useGetDashboards } from "@/api/analytics/hooks/useDashboards";
 import { HOTKEY_FOR_PRESET, PRESET_GROUPS, usePresetLabels } from "@/components/DateSelector/presets";
 import { Favicon } from "@/components/Favicon";
 import { useAppEnv } from "@/hooks/useIsProduction";
@@ -318,15 +316,11 @@ export function useSiteEntityCommands(siteId: number): PaletteCommand[] {
 
   // The goals endpoint caps a page at 100.
   const { data: goals } = useGetGoals({ pageSize: 100 });
-  const { data: funnels } = useGetFunnels(siteId);
-  const { data: dashboards } = useGetDashboards(siteId);
 
   // Keep the time and filters, like the sidebar links do.
   const go = (path: string) => router.push(`${path}${window.location.search}`);
 
   const goalsKeyword = t("Goals");
-  const funnelsKeyword = t("Funnels");
-  const dashboardsKeyword = t("Dashboards");
 
   const goalCommands: PaletteCommand[] = (goals?.data ?? []).map(goal => {
     const pattern =
@@ -347,28 +341,5 @@ export function useSiteEntityCommands(siteId: number): PaletteCommand[] {
     };
   });
 
-  const funnelCommands: PaletteCommand[] = (funnels ?? []).map(funnel => ({
-    id: `funnel:${funnel.id}`,
-    group: "funnels",
-    label: funnel.name,
-    hint: t("{count, plural, one {# step} other {# steps}}", { count: funnel.steps.length }),
-    keywords: funnelsKeyword,
-    icon: <Funnel />,
-    run: () => go(`/${siteId}/funnels`),
-  }));
-
-  const dashboardCommands: PaletteCommand[] = (dashboards ?? []).map(dashboard => {
-    const path = `/${siteId}/dashboards/${dashboard.dashboardId}`;
-    return {
-      id: `dashboard:${dashboard.dashboardId}`,
-      group: "dashboards",
-      label: dashboard.name,
-      keywords: dashboardsKeyword,
-      icon: <LayoutGrid />,
-      current: pathname === path,
-      run: () => go(path),
-    };
-  });
-
-  return [...goalCommands, ...funnelCommands, ...dashboardCommands];
+  return goalCommands;
 }

@@ -10,7 +10,6 @@ import { BACKEND_URL } from "@/lib/const";
 import { cn } from "@/lib/utils";
 import { useExtracted } from "next-intl";
 import { useEffect, useState } from "react";
-import { trackAdEvent } from "../../../lib/trackAdEvent";
 import {
   ENTERPRISE_FEATURES,
   EVENT_TIERS,
@@ -107,8 +106,6 @@ export function PricingCards({ isLoggedIn }: { isLoggedIn: boolean }) {
       if (!response.ok) {
         throw new Error(data.error || t("Failed to create checkout session."));
       }
-
-      trackAdEvent("checkout", { tier: selectedTierPrice.name });
 
       if (data.clientSecret) {
         setCheckoutClientSecret(data.clientSecret);

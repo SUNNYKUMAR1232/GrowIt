@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 
 import { updateSiteConfig, SiteResponse } from "@/api/admin/endpoints";
 import { useGetSitesFromOrg } from "@/api/admin/hooks/useSites";
-import { planIncludesReplay, planIncludesStandardFeatures } from "@/lib/subscription/planUtils";
+import { planIncludesStandardFeatures } from "@/lib/subscription/planUtils";
 import { useStripeSubscription } from "@/lib/subscription/useStripeSubscription";
 import { Badge } from "@/components/ui/badge";
 import { IS_CLOUD } from "@/lib/const";
@@ -98,46 +98,10 @@ export function TrackingTab({
 
   const { data: subscription, isLoading: isSubscriptionLoading } = useStripeSubscription();
   const effectiveSubscription = adminSubscription ?? subscription;
-  const subscriptionLoading = adminMode ? false : isSubscriptionLoading;
-
-  const sessionReplayDisabled = !planIncludesReplay(effectiveSubscription) && IS_CLOUD;
 
   const standardFeaturesDisabled = !planIncludesStandardFeatures(effectiveSubscription) && IS_CLOUD;
 
   const analyticsToggles: ToggleConfig[] = [
-    // Hide the replay toggle for AppSumo tiers without replays (1-3); tiers 4-7 include them
-    ...(!isMobileSite &&
-    !subscriptionLoading &&
-    (!effectiveSubscription?.planName?.startsWith("appsumo") || planIncludesReplay(effectiveSubscription))
-      ? [
-          {
-            id: "sessionReplay",
-            label: t("Session Replay"),
-            description: t("Record and replay user sessions to understand user behavior"),
-            value: toggleStates.sessionReplay,
-            key: "sessionReplay",
-            enabledMessage: t("Session replay enabled"),
-            disabledMessage: t("Session replay disabled"),
-            disabled: sessionReplayDisabled,
-            badge: <Badge variant="success">Pro</Badge>,
-          } as ToggleConfig,
-        ]
-      : []),
-    ...(IS_CLOUD && !isMobileSite
-      ? [
-          {
-            id: "webVitals",
-            label: t("Web Vitals"),
-            description: t("Track Core Web Vitals metrics (LCP, CLS, INP, FCP, TTFB)"),
-            value: toggleStates.webVitals,
-            key: "webVitals" as keyof SiteResponse,
-            enabledMessage: t("Web Vitals enabled"),
-            disabledMessage: t("Web Vitals disabled"),
-            disabled: standardFeaturesDisabled,
-            badge: <Badge variant="success">Standard</Badge>,
-          } as ToggleConfig,
-        ]
-      : []),
     ...(!isMobileSite
       ? [
           {
@@ -198,19 +162,6 @@ export function TrackingTab({
           } as ToggleConfig,
         ]
       : []),
-    {
-      id: "trackErrors",
-      label: t("Error Tracking"),
-      description: isMobileSite
-        ? t("Allow error events sent by the React Native SDK")
-        : t("Capture JavaScript errors and exceptions from your site"),
-      value: toggleStates.trackErrors,
-      key: "trackErrors",
-      enabledMessage: t("Error tracking enabled"),
-      disabledMessage: t("Error tracking disabled"),
-      disabled: standardFeaturesDisabled,
-      badge: <Badge variant="success">Standard</Badge>,
-    },
     ...(!isMobileSite
       ? [
           {

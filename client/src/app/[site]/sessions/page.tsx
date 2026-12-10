@@ -7,7 +7,6 @@ import { useGetSessionsSummary } from "@/api/analytics/hooks/useGetSessionsSumma
 import { useGetSessions } from "@/api/analytics/hooks/useGetUserSessions";
 import { DisabledOverlay } from "@/components/DisabledOverlay";
 import { AnalysisBar } from "@/components/site/AnalysisBar";
-import { useReplayAvailable } from "@/hooks/useReplayAvailable";
 import { useSetPageTitle } from "@/hooks/useSetPageTitle";
 import { SESSION_PAGE_FILTERS } from "@/lib/filterGroups";
 import { useComparisonEnabled, useStore } from "@/lib/store";
@@ -43,7 +42,6 @@ export default function SessionsPage() {
     setRanges(current => ({ ...current, [metric]: value }));
   const rangeParams = toRangeParams(ranges);
 
-  const replayAvailable = useReplayAvailable();
   const comparisonEnabled = useComparisonEnabled();
 
   const {
@@ -130,7 +128,7 @@ export default function SessionsPage() {
           onViewChange={setView}
           counts={summary?.matching}
           dayCounts={dayCounts}
-          showReplay={replayAvailable}
+          showReplay={false}
           narrowed={narrowed}
           sort={sort}
           onSortChange={setSort}

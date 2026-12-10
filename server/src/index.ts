@@ -14,17 +14,13 @@ import { registerApiErrorResponses } from "./lib/api-errors.js";
 import { apiRoutes } from "./api/routes.js";
 import type { OrgRole, ScopeStatements } from "@rybbit/shared";
 import { auth } from "./lib/auth.js";
-import { oauthWellKnownRoutes } from "./mcp/wellKnown.js";
 import { createCorsOptionsDelegate, createRejectUntrustedOriginHook } from "./lib/cors.js";
 import { IS_CLOUD } from "./lib/const.js";
 import { logger } from "./lib/logger/logger.js";
 import { registerRequestLogging } from "./lib/logger/requestLogging.js";
 import { botEventQueue, botObservationQueue } from "./services/tracker/botBlocking/botEventQueue.js";
-import { identityBackfillQueue } from "./services/tracker/identityBackfillQueue.js";
 import { pageviewQueue } from "./services/tracker/pageviewQueue.js";
-import { lifecycleEmailService } from "./services/lifecycleEmails/lifecycleEmailService.js";
 import { telemetryService } from "./services/telemetryService.js";
-import { handleIdentify } from "./services/tracker/identifyService.js";
 import { trackEvent } from "./services/tracker/trackEvent.js";
 import { startAsnEngagementRefresh } from "./services/tracker/botBlocking/asnEngagement.js";
 import { startSiteBaselineRefresh } from "./services/tracker/botBlocking/siteBaseline.js";
@@ -35,7 +31,6 @@ import {
   type UsageStateMessage,
 } from "./services/usageService.js";
 import { unclaimedSiteCleanupService } from "./services/sites/unclaimedSiteCleanupService.js";
-import { weeklyReportService } from "./services/weekyReports/weeklyReportService.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -117,22 +112,14 @@ server.register(
   { auth: auth! }
 );
 
-// OAuth discovery documents for MCP clients (RFC 8414 + RFC 9728). Clients
-// look these up at the domain root; the underlying metadata comes from the
-// better-auth MCP plugin.
-server.register(oauthWellKnownRoutes);
-
 // Serve analytics scripts with generic names to avoid ad-blocker detection.
 // Cache them so browsers stop revalidating on every page load — without this they
 // default to max-age=0, so each tracked page hit fires a conditional request that
 // lands on caddy and the backend. script.js gets a short TTL so tracker updates
-// still propagate quickly; the vendored libs rarely change and get a longer TTL.
+// still propagate quickly.
 server.get("/api/script.js", async (_, reply) => reply.sendFile("script.js", { maxAge: "1h" }));
-server.get("/api/replay.js", async (_, reply) => reply.sendFile("rrweb.min.js", { maxAge: "1d" }));
-server.get("/api/metrics.js", async (_, reply) => reply.sendFile("web-vitals.iife.js", { maxAge: "1d" }));
 
 server.post("/api/track", trackEvent);
-server.post("/api/identify", handleIdentify);
 
 // Register API routes with /api prefix
 server.register(apiRoutes, { prefix: "/api" });
@@ -157,7 +144,7 @@ function receiveUsageStateFromPrimary(): Promise<void> {
       if (message?.type !== USAGE_STATE_MESSAGE) return;
       usageService.applyUsageStateMessage(message);
       server.log.debug(
-        `Received ${message.sitesOverLimit.length} sites-over-limit, ${message.sitesWithoutPlan.length} sites-without-plan and ${message.sitesWithoutReplay.length} sites-without-replay from primary`
+        `Received ${message.sitesOverLimit.length} sites-over-limit and ${message.sitesWithoutPlan.length} sites-without-plan from primary`
       );
       clearTimeout(timeout);
       resolve();
@@ -185,10 +172,6 @@ const start = async () => {
       telemetryService.startTelemetryCron();
       usageService.startUsageCheckCron();
       unclaimedSiteCleanupService.startCleanupCron();
-      if (IS_CLOUD && process.env.NODE_ENV !== "development") {
-        weeklyReportService.startWeeklyReportCron();
-        lifecycleEmailService.startLifecycleCron();
-      }
     }
 
     // Blocked-site sets live on the cluster primary; apply them before accepting traffic.
@@ -230,11 +213,8 @@ const shutdown = async (signal: string) => {
     await server.close();
     server.log.info("Server closed");
 
-    // Flush events still buffered for the next batch insert, then the
-    // identity backfills, which are held for several minutes to keep mutation
-    // submissions rare; without this, a deploy drops whatever is still pending.
+    // Flush events still buffered for the next batch insert.
     await Promise.all([pageviewQueue.drain(), botEventQueue.drain(), botObservationQueue.drain()]);
-    await identityBackfillQueue.drainCompletely();
 
     // Clear the timeout since we're done
     clearTimeout(forceExitTimeout);

@@ -14,7 +14,6 @@ import { NoOrganization } from "../../components/NoOrganization";
 import { OrganizationSelector } from "../../components/OrganizationSelector";
 import { NavigationSidebar } from "../../components/sidebar/NavigationSidebar";
 import { StandardPage } from "../../components/StandardPage";
-import { TeamSelector } from "../../components/TeamSelector";
 import { Button } from "../../components/ui/button";
 import { Card, CardDescription, CardTitle } from "../../components/ui/card";
 import { Input } from "../../components/ui/input";
@@ -197,17 +196,6 @@ export default function Home() {
 
   const hasSites = shouldShowSites && sites?.sites && sites.sites.length > 0;
 
-  // 36px in the mobile filter row beside the full-size search input, 32px beside the date controls on desktop.
-  const renderTeamSelector = (size: "default" | "sm") => (
-    <TeamSelector
-      teams={teams}
-      value={selectedTeamFilter}
-      onValueChange={setSelectedTeamFilter}
-      canCreateTeam={hasOrganizations && can("teams:manage")}
-      size={size}
-    />
-  );
-
   const dateControls = (
     <div className="flex items-center gap-2">
       <DateSelector time={time} setTime={setTime} />
@@ -245,7 +233,6 @@ export default function Home() {
           className="pl-9"
         />
       </div>
-      {!isDesktop && renderTeamSelector("default")}
       {allTags.length > 0 && (
         <div className="w-[200px]">
           <MultiSelect
@@ -403,8 +390,7 @@ export default function Home() {
         <AppSidebar />
         <NavigationSidebar />
         <StandardPage showSidebar={false}>
-          <div className="flex justify-between items-center my-4">
-            <div>{renderTeamSelector("sm")}</div>
+          <div className="flex justify-end items-center my-4">
             {dateControls}
           </div>
           {content}

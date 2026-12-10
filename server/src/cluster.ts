@@ -3,7 +3,6 @@ import { initializeClickhouse } from "./db/clickhouse/clickhouse.js";
 import { initPostgres } from "./db/postgres/initPostgres.js";
 import { IS_CLOUD } from "./lib/const.js";
 import { createServiceLogger } from "./lib/logger/logger.js";
-import { lifecycleEmailService } from "./services/lifecycleEmails/lifecycleEmailService.js";
 import { sessionsService } from "./services/sessions/sessionsService.js";
 import { telemetryService } from "./services/telemetryService.js";
 import { unclaimedSiteCleanupService } from "./services/sites/unclaimedSiteCleanupService.js";
@@ -12,7 +11,6 @@ import {
   USAGE_STATE_REQUEST_MESSAGE,
   usageService,
 } from "./services/usageService.js";
-import { weeklyReportService } from "./services/weekyReports/weeklyReportService.js";
 
 const logger = createServiceLogger("cluster");
 
@@ -51,10 +49,6 @@ if (workerCount === 0) {
   telemetryService.startTelemetryCron();
   usageService.startUsageCheckCron();
   unclaimedSiteCleanupService.startCleanupCron();
-  if (IS_CLOUD && process.env.NODE_ENV !== "development") {
-    weeklyReportService.startWeeklyReportCron();
-    lifecycleEmailService.startLifecycleCron();
-  }
 
   // Broadcast usage state (sitesOverLimit + sitesWithoutReplay) to workers after each usage update
   usageService.onUsageUpdated(() => {
@@ -133,10 +127,6 @@ if (workerCount === 0) {
     unclaimedSiteCleanupService.stopCleanupCron();
     void sessionsService.close();
     telemetryService.stopTelemetryCron();
-    if (IS_CLOUD) {
-      weeklyReportService.stopWeeklyReportCron();
-      lifecycleEmailService.stopLifecycleCron();
-    }
 
     // Attach exit listeners before sending SIGTERM to avoid a race where
     // a worker exits before the listener is registered (which would hang shutdown).

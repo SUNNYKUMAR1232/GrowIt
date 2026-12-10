@@ -17,7 +17,6 @@ import { useSetPageTitle } from "../../hooks/useSetPageTitle";
 import { authClient } from "../../lib/auth";
 import { useConfigs } from "../../lib/configs";
 import { BACKEND_URL, IS_CLOUD } from "../../lib/const";
-import { trackAdEvent } from "../../lib/trackAdEvent";
 import { useStripeSubscription } from "../../lib/subscription/useStripeSubscription";
 import { userStore } from "../../lib/userStore";
 import { cn, isValidDomain, normalizeDomain } from "../../lib/utils";
@@ -217,7 +216,6 @@ function SignupPageContent() {
         throw new Error(checkoutData.error || "Failed to create checkout session");
       }
 
-      trackAdEvent("checkout", { tier: selectedTierPrice.name });
       setCheckoutClientSecret(checkoutData.clientSecret);
     } catch (error) {
       setError(String(error));

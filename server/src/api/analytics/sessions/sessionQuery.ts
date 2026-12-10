@@ -19,7 +19,7 @@ import { SessionGoalMatcher } from "./sessionGoals.js";
  */
 
 /** The saved views of the Sessions page. `all` applies no condition. */
-export const SESSION_VIEWS = ["all", "identified", "replay", "converted", "bounced", "errors"] as const;
+export const SESSION_VIEWS = ["all", "converted", "bounced"] as const;
 export type SessionView = (typeof SESSION_VIEWS)[number];
 
 /**
@@ -147,45 +147,14 @@ export function buildAggregatedSessionsCTE(
   )`;
 }
 
-/**
- * Sessions that have a replay worth opening, as a subquery for `IN`.
- *
- * Bounded by the request's window on the replay's own start time, which is
- * also how the Replay page decides what belongs to a period. The table is
- * keyed by (site, session) and partitioned by month of start time; without
- * the bound every list request read all of the site's replay metadata.
- */
-export const buildReplaySessionsSubquery = (query: TimeWindowParams) => `
-      SELECT session_id
-      FROM session_replay_metadata_v2
-      FINAL
-      WHERE site_id = {siteId:Int32}
-        AND event_count >= 2
-        ${getTimeStatement(query, "start_time")}`;
-
-/** Which of these session ids have a replay: a key lookup, no window needed. */
-export const REPLAY_LOOKUP_QUERY = `
-      SELECT session_id
-      FROM session_replay_metadata_v2
-      FINAL
-      WHERE site_id = {siteId:Int32}
-        AND session_id IN ({sessionIds:Array(String)})
-        AND event_count >= 2`;
-
 /** The condition a view adds over the aggregated sessions, or null for `all`. */
-export function buildViewCondition(view: SessionView | undefined, query: TimeWindowParams): string | null {
+export function buildViewCondition(view: SessionView | undefined, _query: TimeWindowParams): string | null {
   switch (view) {
-    case "identified":
-      return "identified_user_id != ''";
-    case "replay":
-      return `session_id IN (${buildReplaySessionsSubquery(query)})`;
     case "converted":
       return "notEmpty(converted_goal_ids)";
     case "bounced":
       // The dashboard's definition of a bounce (see siteMetrics): exactly one pageview.
       return "pageviews = 1";
-    case "errors":
-      return "errors > 0";
     default:
       return null;
   }

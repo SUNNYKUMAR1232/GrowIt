@@ -96,17 +96,6 @@ export function SessionDetails({ session, userId, highlightedEventTimestamp }: S
               <TabsTrigger value="timeline">{t("Timeline")}</TabsTrigger>
               <TabsTrigger value="info">{t("Session Info")}</TabsTrigger>
             </TabsList>
-            {!userId && (
-              <Link
-                href={sitePath(`user/${encodeURIComponent(
-                  isIdentified ? session.identified_user_id : session.user_id
-                )}`)}
-              >
-                <Button size={"sm"} variant={"success"}>
-                  {t("View User")} <ArrowRight className="w-4 h-4" />
-                </Button>
-              </Link>
-            )}
           </div>
 
           <TabsContent value="timeline">

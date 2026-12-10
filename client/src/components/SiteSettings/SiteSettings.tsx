@@ -30,9 +30,6 @@ import { ExportTab } from "./ExportTab";
 import { GeneralTab } from "./GeneralTab";
 import { TrackingTab } from "./TrackingTab";
 import { ExclusionsTab } from "./ExclusionsTab";
-import { IntegrationsTab } from "./IntegrationsTab";
-import { EmbedTab } from "./EmbedTab";
-import { DashboardEmbedTab } from "./DashboardEmbedTab";
 import { UsageTab } from "./UsageTab";
 import { useGetSite } from "../../api/admin/hooks/useSites";
 import { useGetSitesFromOrg } from "../../api/admin/hooks/useSites";
@@ -155,10 +152,7 @@ function SiteSettingsInner({
     { key: "general", label: t("General"), icon: Settings },
     { key: "tracking", label: t("Tracking"), icon: SlidersHorizontal },
     { key: "exclusions", label: t("Exclusions"), icon: Ban },
-    { key: "integrations", label: t("Integrations"), icon: Plug, hidden: !IS_CLOUD },
     { key: "script", label: isMobileSite ? t("React Native SDK") : t("Tracking Script"), icon: Code },
-    { key: "widget-embeds", label: t("Widget Embeds"), icon: LayoutTemplate },
-    { key: "dashboard-embed", label: t("Dashboard Embed"), icon: LayoutDashboard },
     { key: "import", label: t("Import"), icon: Download },
     { key: "export", label: t("Export"), icon: FileDown },
     { key: "usage", label: t("Usage"), icon: Gauge },
@@ -228,17 +222,6 @@ function SiteSettingsInner({
                   </SelectContent>
                 </Select>
               </div>
-              {activeTab === "widget-embeds" && (
-                <label className="order-last flex basis-full cursor-pointer items-center gap-2 text-sm text-muted-foreground sm:order-none sm:basis-auto">
-                  {t("Widget Enabled")}
-                  <Switch
-                    aria-label={t("Enable Embed Widget")}
-                    checked={embedEnabled}
-                    disabled={togglingEmbed || !canConfigure}
-                    onCheckedChange={handleToggleEmbed}
-                  />
-                </label>
-              )}
               <DialogClose asChild>
                 <Button variant="ghost" size="icon" className="-mr-2 -my-1 shrink-0">
                   <X className="h-4 w-4" />
@@ -272,21 +255,12 @@ function SiteSettingsInner({
                 />
               )}
               {activeTab === "exclusions" && <ExclusionsTab siteId={siteMetadata.siteId} disabled={!canConfigure} />}
-              {activeTab === "integrations" && IS_CLOUD && (
-                <IntegrationsTab disabled={!can("gsc:write")} siteId={siteMetadata.siteId} />
-              )}
               {activeTab === "script" && (
                 <ScriptBuilder
                   siteId={siteMetadata.id ?? String(siteMetadata.siteId)}
                   siteType={currentSiteMetadata.type || "web"}
                   appIdentifier={currentSiteMetadata.domain}
                 />
-              )}
-              {activeTab === "widget-embeds" && (
-                <EmbedTab siteMetadata={currentSiteMetadata} embedEnabled={embedEnabled} />
-              )}
-              {activeTab === "dashboard-embed" && (
-                <DashboardEmbedTab siteMetadata={currentSiteMetadata} disabled={!canConfigure} />
               )}
               {activeTab === "import" && (
                 <ImportManager siteId={siteMetadata.siteId} disabled={!can("imports:write")} />

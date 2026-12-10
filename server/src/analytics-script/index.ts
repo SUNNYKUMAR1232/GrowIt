@@ -1,11 +1,7 @@
 import { parseScriptConfig } from "./config.js";
 import { Tracker } from "./tracking.js";
-import { WebVitalsCollector } from "./webVitals.js";
-import { ClickTrackingManager } from "./clickTracking.js";
-import { CopyTrackingManager } from "./copyTracking.js";
-import { FormTrackingManager } from "./formTracking.js";
 import { debounce, isOutboundLink } from "./utils.js";
-import { RybbitAPI, WebVitalsData, ErrorProperties } from "./types.js";
+import { RybbitAPI, ErrorProperties } from "./types.js";
 
 declare global {
   interface Window {
@@ -101,57 +97,6 @@ function hasOptedOut(optOutKey: string): boolean {
   // Initialize tracker
   const tracker = new Tracker(config);
 
-  // Initialize web vitals if enabled
-  if (config.enableWebVitals) {
-    const webVitalsCollector = new WebVitalsCollector((vitals: WebVitalsData) => {
-      tracker.trackWebVitals(vitals);
-    });
-    webVitalsCollector.initialize();
-  }
-
-  // Declare managers in outer scope so cleanup can access them
-  let clickManager: ClickTrackingManager | null = null;
-  let copyManager: CopyTrackingManager | null = null;
-  let formManager: FormTrackingManager | null = null;
-
-  // Initialize click tracking if enabled
-  if (config.trackButtonClicks) {
-    clickManager = new ClickTrackingManager(tracker, config);
-    clickManager.initialize();
-  }
-
-  // Initialize copy tracking if enabled
-  if (config.trackCopy) {
-    copyManager = new CopyTrackingManager(tracker);
-    copyManager.initialize();
-  }
-
-  // Initialize form interaction tracking if enabled
-  if (config.trackFormInteractions) {
-    formManager = new FormTrackingManager(tracker, config);
-    formManager.initialize();
-  }
-
-  // Initialize error tracking if enabled
-  if (config.trackErrors) {
-    // Global error handler for uncaught errors
-    window.addEventListener("error", event => {
-      tracker.trackError(event.error || new Error(event.message), {
-        filename: event.filename,
-        lineno: event.lineno,
-        colno: event.colno,
-      });
-    });
-
-    // Global handler for unhandled promise rejections
-    window.addEventListener("unhandledrejection", event => {
-      const error = event.reason instanceof Error ? event.reason : new Error(String(event.reason));
-      tracker.trackError(error, {
-        type: "unhandledrejection",
-      });
-    });
-  }
-
   // Create debounced pageview tracker
   const trackPageview = () => tracker.trackPageviewIfUrlChanged();
   const debouncedTrackPageview =
@@ -223,21 +168,21 @@ function hasOptedOut(optOutKey: string): boolean {
   window[config.namespace] = {
     pageview: () => tracker.trackPageview(),
     event: (name: string, properties: Record<string, any> = {}) => tracker.trackEvent(name, properties),
-    error: (error: Error, properties: ErrorProperties = {}) => tracker.trackError(error, properties),
+    error: (_error: Error, _properties: ErrorProperties = {}) => {},
     trackOutbound: (url: string, text: string = "", target: string = "_self") =>
       tracker.trackOutbound(url, text, target),
-    identify: (userId: string, traits?: Record<string, unknown>) => tracker.identify(userId, traits),
-    setTraits: (traits: Record<string, unknown>) => tracker.setTraits(traits),
-    clearUserId: () => tracker.clearUserId(),
-    getUserId: () => tracker.getUserId(),
-    flag: <T = unknown>(key: string, fallback?: T) => tracker.getFeatureFlag<T>(key, fallback),
-    flagPayload: <T = unknown>(key: string, fallback?: T) => tracker.getFeatureFlagPayload<T>(key, fallback),
-    flags: () => tracker.getFeatureFlags(),
-    flagPayloads: () => tracker.getFeatureFlagPayloads(),
+    identify: () => {},
+    setTraits: () => {},
+    clearUserId: () => {},
+    getUserId: () => null,
+    flag: <T = unknown>(_key: string, fallback?: T) => fallback as T,
+    flagPayload: <T = unknown>(_key: string, fallback?: T) => fallback as T,
+    flags: () => ({}),
+    flagPayloads: () => ({}),
     onReady: (callback: (api: RybbitAPI) => void) => callback(window[config.namespace]),
-    startSessionReplay: () => tracker.startSessionReplay(),
-    stopSessionReplay: () => tracker.stopSessionReplay(),
-    isSessionReplayActive: () => tracker.isSessionReplayActive(),
+    startSessionReplay: () => {},
+    stopSessionReplay: () => {},
+    isSessionReplayActive: () => false,
   };
 
   // Replay any calls made during initialization
@@ -248,14 +193,6 @@ function hasOptedOut(optOutKey: string): boolean {
 
   // Initialize
   setupEventListeners();
-
-  // Setup cleanup on page unload. Session replay is left running: it flushes
-  // itself on page hide, and beforeunload also fires for pages that stay (a
-  // cancelled leave prompt, a download link) or come back from the bfcache.
-  window.addEventListener("beforeunload", () => {
-    clickManager?.cleanup();
-    copyManager?.cleanup();
-  });
 
   // Track initial pageview if enabled
   if (config!.autoTrackPageview) {

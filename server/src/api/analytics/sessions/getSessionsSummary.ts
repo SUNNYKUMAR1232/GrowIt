@@ -57,7 +57,7 @@ export interface GetSessionsSummaryRequest {
 // A day row per day of the window; ten years of days is far past any real range.
 const MAX_DAYS = 3660;
 
-const COUNTED_VIEWS: Exclude<SessionView, "all">[] = ["identified", "replay", "converted", "bounced", "errors"];
+const COUNTED_VIEWS: Exclude<SessionView, "all">[] = ["converted", "bounced"];
 
 /**
  * One pass over the period's sessions, grouped by the day they started. The

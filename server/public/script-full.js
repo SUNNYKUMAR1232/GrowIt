@@ -1,9 +1,5 @@
 "use strict";
 (() => {
-  var __defProp = Object.defineProperty;
-  var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
-  var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
-
   // utils.ts
   function patternToRegex(pattern) {
     const REGEX_PREFIX = "re:";
@@ -31,8 +27,8 @@
         if (regex.test(path)) {
           return pattern;
         }
-      } catch (e2) {
-        console.error(`Invalid pattern: ${pattern}`, e2);
+      } catch (e) {
+        console.error(`Invalid pattern: ${pattern}`, e);
       }
     }
     return null;
@@ -51,7 +47,7 @@
       const currentHost = window.location.hostname;
       const linkHost = new URL(url).hostname;
       return linkHost !== currentHost && linkHost !== "";
-    } catch (e2) {
+    } catch (e) {
       return false;
     }
   }
@@ -65,8 +61,8 @@
     try {
       const parsed = JSON.parse(value);
       return Array.isArray(fallback) && !Array.isArray(parsed) ? fallback : parsed;
-    } catch (e2) {
-      console.error("Error parsing JSON:", e2);
+    } catch (e) {
+      console.error("Error parsing JSON:", e);
       return fallback;
     }
   }
@@ -89,7 +85,7 @@
       if (crypto?.randomUUID) {
         return crypto.randomUUID();
       }
-    } catch (e2) {
+    } catch (e) {
     }
     return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
   }
@@ -102,14 +98,14 @@
       const visitorId = createVisitorId();
       localStorage.setItem(key, visitorId);
       return visitorId;
-    } catch (e2) {
+    } catch (e) {
       return createVisitorId();
     }
   }
   function getIdentifiedUserId(namespace) {
     try {
       return localStorage.getItem(`${namespace}-user-id`) || void 0;
-    } catch (e2) {
+    } catch (e) {
       return void 0;
     }
   }
@@ -146,7 +142,7 @@
         enabled: data?.featureFlagsEnabled !== false,
         flags: data?.flags && typeof data.flags === "object" ? data.flags : {}
       };
-    } catch (e2) {
+    } catch (e) {
       return { enabled: true, flags: {} };
     } finally {
       window.clearTimeout(timeout);
@@ -156,7 +152,7 @@
     try {
       const url = new URL(src, window.location.href);
       return url.searchParams.get("siteId") || url.searchParams.get("site-id") || url.searchParams.get("site_id");
-    } catch (e2) {
+    } catch (e) {
       return null;
     }
   }
@@ -470,7 +466,7 @@
       if (hasPluginOrApiAbsence) {
         addSignal("pluginApiAbsence");
       }
-    } catch (e2) {
+    } catch (e) {
     }
     return {
       score: Math.min(score, MAX_CLIENT_BOT_SCORE),
@@ -487,315 +483,21 @@
     canvas.height = 0;
   }
 
-  // sessionReplay.ts
-  var SAMPLE_STORAGE_KEY = "rybbit-replay-sampled";
-  var FULL_SNAPSHOT_REQUEST_INTERVAL_MS = 1e4;
-  function shouldSampleSession(sampleRate) {
-    if (sampleRate >= 100) return true;
-    if (sampleRate <= 0) return false;
-    try {
-      const existingDecision = sessionStorage.getItem(SAMPLE_STORAGE_KEY);
-      if (existingDecision !== null) {
-        return existingDecision === "1";
-      }
-      const sampled = Math.random() * 100 < sampleRate;
-      sessionStorage.setItem(SAMPLE_STORAGE_KEY, sampled ? "1" : "0");
-      return sampled;
-    } catch {
-      return Math.random() * 100 < sampleRate;
-    }
-  }
-  var SessionReplayRecorder = class {
-    constructor(config, userId, sendBatch) {
-      this.isRecording = false;
-      // Set once the server reports the session is over its size cap; recording
-      // stays off for the rest of this page.
-      this.capped = false;
-      this.eventBuffer = [];
-      // Batches whose send failed, each kept as it was built so a retry after
-      // identify(), clearUserId() or a navigation still carries the identity and
-      // page it was recorded under.
-      this.failedBatches = [];
-      this.lastFullSnapshotRequestAt = -Infinity;
-      this.config = config;
-      this.userId = userId;
-      this.sendBatch = sendBatch;
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "hidden") {
-          void this.flushEvents();
-        }
-      });
-      window.addEventListener("pagehide", () => void this.flushEvents());
-    }
-    async initialize() {
-      if (!this.config.enableSessionReplay) {
-        return;
-      }
-      const sampleRate = this.config.sessionReplaySampleRate;
-      if (sampleRate !== void 0 && !shouldSampleSession(sampleRate)) {
-        return;
-      }
-      if (!window.rrweb) {
-        await this.loadRrweb();
-      }
-      if (window.rrweb) {
-        this.startRecording();
-      }
-    }
-    async loadRrweb() {
-      return new Promise((resolve, reject) => {
-        const script = document.createElement("script");
-        script.src = `${this.config.analyticsHost}/replay.js`;
-        script.async = false;
-        script.onload = () => {
-          resolve();
-        };
-        script.onerror = () => reject(new Error("Failed to load rrweb"));
-        document.head.appendChild(script);
-      });
-    }
-    startRecording() {
-      if (this.capped || this.isRecording || !window.rrweb || !this.config.enableSessionReplay) {
-        return;
-      }
-      try {
-        const defaultSampling = {
-          // Aggressive sampling to reduce data volume
-          mousemove: false,
-          // Don't record mouse moves at all
-          mouseInteraction: {
-            MouseUp: false,
-            MouseDown: false,
-            Click: true,
-            // Only record clicks
-            ContextMenu: false,
-            DblClick: true,
-            Focus: true,
-            Blur: true,
-            TouchStart: false,
-            TouchEnd: false
-          },
-          scroll: 500,
-          // Sample scroll events every 500ms
-          input: "last",
-          // Only record the final input value
-          media: 800
-          // Sample media interactions less frequently
-        };
-        const defaultSlimDOMOptions = {
-          script: false,
-          comment: true,
-          headFavicon: true,
-          headWhitespace: true,
-          headMetaDescKeywords: true,
-          headMetaSocial: true,
-          headMetaRobots: true,
-          headMetaHttpEquiv: true,
-          headMetaAuthorship: true,
-          headMetaVerification: true
-        };
-        const recordingOptions = {
-          emit: (event) => {
-            this.addEvent({
-              type: event.type,
-              data: event.data,
-              timestamp: event.timestamp || Date.now()
-            });
-          },
-          recordCanvas: false,
-          // Always disabled to save disk space
-          checkoutEveryNms: 6e4,
-          // Checkout every 60 seconds
-          checkoutEveryNth: 500,
-          // Checkout every 500 events
-          // Use config values with fallbacks to defaults
-          blockClass: this.config.sessionReplayBlockClass ?? "rr-block",
-          blockSelector: this.config.sessionReplayBlockSelector ?? null,
-          ignoreClass: this.config.sessionReplayIgnoreClass ?? "rr-ignore",
-          ignoreSelector: this.config.sessionReplayIgnoreSelector ?? null,
-          maskTextClass: this.config.sessionReplayMaskTextClass ?? "rr-mask",
-          maskAllInputs: this.config.sessionReplayMaskAllInputs ?? true,
-          maskInputOptions: this.config.sessionReplayMaskInputOptions ?? { password: true, email: true },
-          collectFonts: this.config.sessionReplayCollectFonts ?? true,
-          sampling: this.config.sessionReplaySampling ?? defaultSampling,
-          slimDOMOptions: this.config.sessionReplaySlimDOMOptions ?? defaultSlimDOMOptions
-        };
-        if (this.config.sessionReplayMaskTextSelectors && this.config.sessionReplayMaskTextSelectors.length > 0) {
-          recordingOptions.maskTextSelector = this.config.sessionReplayMaskTextSelectors.join(", ");
-        }
-        this.stopRecordingFn = window.rrweb.record(recordingOptions);
-        this.isRecording = true;
-        this.setupBatchTimer();
-      } catch (error) {
-      }
-    }
-    stopRecording() {
-      if (!this.isRecording) {
-        return;
-      }
-      if (this.stopRecordingFn) {
-        this.stopRecordingFn();
-      }
-      this.isRecording = false;
-      this.clearBatchTimer();
-      if (this.deferredSnapshotTimer !== void 0) {
-        clearTimeout(this.deferredSnapshotTimer);
-        this.deferredSnapshotTimer = void 0;
-      }
-      if (this.eventBuffer.length > 0 || this.failedBatches.length > 0) {
-        this.flushEvents();
-      }
-    }
-    isActive() {
-      return this.isRecording;
-    }
-    addEvent(event) {
-      this.eventBuffer.push(event);
-      if (this.eventBuffer.length >= this.config.sessionReplayBatchSize) {
-        this.flushEvents();
-      }
-    }
-    setupBatchTimer() {
-      this.clearBatchTimer();
-      this.batchTimer = window.setInterval(() => {
-        if (this.eventBuffer.length > 0 || this.failedBatches.length > 0) {
-          this.flushEvents();
-        }
-      }, this.config.sessionReplayBatchInterval);
-    }
-    clearBatchTimer() {
-      if (this.batchTimer) {
-        clearInterval(this.batchTimer);
-        this.batchTimer = void 0;
-      }
-    }
-    // Sends the buffered events, and retries the batches that failed before.
-    async flushEvents() {
-      const batches = this.failedBatches;
-      this.failedBatches = [];
-      if (this.eventBuffer.length > 0) {
-        batches.push({
-          userId: this.userId,
-          events: this.eventBuffer,
-          metadata: {
-            pageUrl: window.location.href,
-            viewportWidth: screen.width,
-            viewportHeight: screen.height,
-            language: navigator.language
-          },
-          _bsm: getBotSignalMask()
-        });
-        this.eventBuffer = [];
-      }
-      await Promise.all(batches.map((batch) => this.sendOrRequeue(batch)));
-    }
-    async sendOrRequeue(batch) {
-      try {
-        const result = await this.sendBatch(batch);
-        if (result?.stopRecording) {
-          this.stopForSizeCap();
-        } else if (result?.takeFullSnapshot) {
-          this.takeFullSnapshot();
-        } else if (this.deferredSnapshotTimer !== void 0 && batch.events.some((event) => event.type === 2)) {
-          clearTimeout(this.deferredSnapshotTimer);
-          this.deferredSnapshotTimer = void 0;
-        }
-      } catch (error) {
-        if (!this.capped) {
-          this.requeue(batch);
-        }
-      }
-    }
-    // A failure from the same identity and page as the last queued one joins it,
-    // so an outage retries one batch per flush rather than one per failed send.
-    requeue(batch) {
-      const last = this.failedBatches[this.failedBatches.length - 1];
-      if (last && last.userId === batch.userId && JSON.stringify(last.metadata) === JSON.stringify(batch.metadata)) {
-        last.events = last.events.concat(batch.events);
-        return;
-      }
-      this.failedBatches.push(batch);
-    }
-    // The server keeps the replay in its previous session until a batch opens
-    // the visitor's new one with a full snapshot, without which a replay can't
-    // be played. Events recorded before the snapshot go first, to the old one.
-    takeFullSnapshot() {
-      if (!this.isRecording) {
-        return;
-      }
-      const wait = this.lastFullSnapshotRequestAt + FULL_SNAPSHOT_REQUEST_INTERVAL_MS - Date.now();
-      if (wait > 0) {
-        if (this.deferredSnapshotTimer === void 0) {
-          this.deferredSnapshotTimer = window.setTimeout(() => {
-            this.deferredSnapshotTimer = void 0;
-            this.takeFullSnapshot();
-          }, wait);
-        }
-        return;
-      }
-      this.lastFullSnapshotRequestAt = Date.now();
-      void this.flushEvents();
-      try {
-        window.rrweb?.record.takeFullSnapshot?.(true);
-      } catch {
-      }
-      void this.flushEvents();
-    }
-    // Unlike stopRecording, drops what's buffered: the server refuses it anyway.
-    stopForSizeCap() {
-      this.capped = true;
-      if (this.stopRecordingFn) {
-        this.stopRecordingFn();
-        this.stopRecordingFn = void 0;
-      }
-      this.isRecording = false;
-      this.clearBatchTimer();
-      this.eventBuffer = [];
-      this.failedBatches = [];
-    }
-    // Update user ID when it changes
-    updateUserId(userId) {
-      if (userId === this.userId) {
-        return;
-      }
-      if (this.eventBuffer.length > 0) {
-        void this.flushEvents();
-      }
-      this.userId = userId;
-    }
-    // Handle page navigation for SPAs
-    onPageChange() {
-      if (this.isRecording) {
-        this.flushEvents();
-      }
-    }
-    // Cleanup on page unload
-    cleanup() {
-      this.stopRecording();
-    }
-  };
-
   // tracking.ts
   var FEATURE_FLAG_REQUEST_TIMEOUT_MS2 = 2e3;
   var MAX_REFERRER_LENGTH = 2048;
   var MAX_PAGE_TITLE_LENGTH = 512;
   var MAX_PROPERTIES_LENGTH = 2048;
   var MAX_OUTBOUND_TEXT_LENGTH = 500;
-  var REPLAY_KEEPALIVE_BUDGET_BYTES = 48 * 1024;
-  var RETRYABLE_REPLAY_STATUSES = [408, 429, 502, 503, 504];
   var Tracker = class {
     constructor(config) {
       this.customUserId = null;
       this.errorDedupeCache = /* @__PURE__ */ new Map();
       this.errorDedupeLastCleanup = 0;
       this.exposedFeatureFlags = /* @__PURE__ */ new Set();
-      this.replayKeepaliveBytesInFlight = 0;
       this.config = config;
       this.lastPageviewUrl = this.getPageviewUrl();
       this.loadUserId();
-      if (config.enableSessionReplay) {
-        this.initializeSessionReplay();
-      }
     }
     serializeFeatureFlagValue(value) {
       if (value === null || value === void 0) return "";
@@ -803,7 +505,7 @@
       if (typeof value === "number" || typeof value === "boolean") return String(value);
       try {
         return JSON.stringify(value);
-      } catch (e2) {
+      } catch (e) {
         return "";
       }
     }
@@ -858,7 +560,7 @@
         if (data?.featureFlagsEnabled === false) {
           this.config.featureFlagsEnabled = false;
         }
-      } catch (e2) {
+      } catch (e) {
       } finally {
         window.clearTimeout(timeout);
       }
@@ -869,61 +571,7 @@
         if (storedUserId) {
           this.customUserId = storedUserId;
         }
-      } catch (e2) {
-      }
-    }
-    async initializeSessionReplay() {
-      try {
-        this.sessionReplayRecorder = new SessionReplayRecorder(
-          this.config,
-          this.customUserId || "",
-          (batch) => this.sendSessionReplayBatch(batch)
-        );
-        await this.sessionReplayRecorder.initialize();
-      } catch (error) {
-        console.error("Failed to initialize session replay:", error);
-      }
-    }
-    /**
-     * Resolves once the server has dealt with the batch (stored or deliberately
-     * skipped it); rejects when it is worth sending again, which the recorder does.
-     * Every batch that fits what is left of the keepalive budget is sent with
-     * keepalive, so a navigation can't cancel it: a batch already on its way
-     * when the page hides is out of the buffer that pagehide flushes.
-     */
-    async sendSessionReplayBatch(batch) {
-      const body = JSON.stringify(batch);
-      const keepaliveRoom = REPLAY_KEEPALIVE_BUDGET_BYTES - this.replayKeepaliveBytesInFlight;
-      const keepaliveBytes = body.length <= keepaliveRoom ? new Blob([body]).size : Infinity;
-      const useKeepalive = keepaliveBytes <= keepaliveRoom;
-      if (useKeepalive) this.replayKeepaliveBytesInFlight += keepaliveBytes;
-      let response;
-      try {
-        response = await fetch(`${this.config.analyticsHost}/session-replay/record/${this.config.siteId}`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body,
-          mode: "cors",
-          keepalive: useKeepalive
-        });
-      } catch (error) {
-        console.error("Failed to send session replay batch:", error);
-        throw error;
-      } finally {
-        if (useKeepalive) this.replayKeepaliveBytesInFlight -= keepaliveBytes;
-      }
-      if (!response.ok) {
-        if (RETRYABLE_REPLAY_STATUSES.includes(response.status)) {
-          throw new Error(`Session replay batch failed with status ${response.status}`);
-        }
-        return;
-      }
-      try {
-        return await response.json();
-      } catch {
-        return;
+      } catch (e) {
       }
     }
     createBasePayload() {
@@ -1067,674 +715,11 @@
       }
       this.track("outbound", "", properties);
     }
-    trackWebVitals(vitals) {
-      const basePayload = this.createBasePayload();
-      if (!basePayload) {
-        return;
-      }
-      const payload = {
-        ...basePayload,
-        type: "performance",
-        event_name: "web-vitals",
-        ...vitals
-      };
-      this.sendTrackingData(payload);
-    }
-    trackError(error, additionalInfo = {}) {
-      const message = error?.message || "";
-      if (message.includes("ResizeObserver loop completed with undelivered notifications") || message.includes("ResizeObserver loop limit exceeded")) {
-        return;
-      }
-      const currentOrigin = window.location.origin;
-      const filename = additionalInfo.filename || "";
-      const errorStack = error.stack || "";
-      if (filename) {
-        try {
-          const fileUrl = new URL(filename);
-          if (fileUrl.origin !== currentOrigin) {
-            return;
-          }
-        } catch (e2) {
-        }
-      } else if (errorStack) {
-        if (!errorStack.includes(currentOrigin)) {
-          return;
-        }
-      }
-      const dedupeKeyParts = [
-        error.name || "Error",
-        message,
-        additionalInfo.filename || "",
-        additionalInfo.lineno ?? "",
-        additionalInfo.colno ?? ""
-      ];
-      const dedupeKey = dedupeKeyParts.join("|");
-      const now = Date.now();
-      const dedupeWindowMs = 6e4;
-      const lastSeen = this.errorDedupeCache.get(dedupeKey);
-      if (lastSeen && now - lastSeen < dedupeWindowMs) {
-        return;
-      }
-      this.errorDedupeCache.set(dedupeKey, now);
-      const pruneAfterMs = 10 * 6e4;
-      if (now - this.errorDedupeLastCleanup > dedupeWindowMs) {
-        for (const [key, ts] of this.errorDedupeCache.entries()) {
-          if (now - ts > pruneAfterMs) {
-            this.errorDedupeCache.delete(key);
-          }
-        }
-        this.errorDedupeLastCleanup = now;
-      }
-      const errorProperties = {
-        message: error.message?.substring(0, 500) || "Unknown error",
-        // Truncate to 500 chars
-        stack: errorStack.substring(0, 2e3) || ""
-        // Truncate to 2000 chars
-      };
-      if (filename) {
-        errorProperties.fileName = filename;
-      }
-      if (additionalInfo.lineno) {
-        const lineNum = typeof additionalInfo.lineno === "string" ? parseInt(additionalInfo.lineno, 10) : additionalInfo.lineno;
-        if (lineNum && lineNum !== 0) {
-          errorProperties.lineNumber = lineNum;
-        }
-      }
-      if (additionalInfo.colno) {
-        const colNum = typeof additionalInfo.colno === "string" ? parseInt(additionalInfo.colno, 10) : additionalInfo.colno;
-        if (colNum && colNum !== 0) {
-          errorProperties.columnNumber = colNum;
-        }
-      }
-      for (const key in additionalInfo) {
-        if (!["lineno", "colno"].includes(key) && additionalInfo[key] !== void 0) {
-          errorProperties[key] = additionalInfo[key];
-        }
-      }
-      this.track("error", error.name || "Error", errorProperties);
-    }
-    trackButtonClick(properties) {
-      this.track("button_click", "", properties);
-    }
-    trackCopy(properties) {
-      this.track("copy", "", properties);
-    }
-    trackFormSubmit(properties) {
-      this.track("form_submit", "", properties);
-    }
-    trackInputChange(properties) {
-      this.track("input_change", "", properties);
-    }
-    identify(userId, traits) {
-      if (typeof userId !== "string" || userId.trim() === "") {
-        console.error("User ID must be a non-empty string");
-        return;
-      }
-      this.customUserId = userId.trim();
-      try {
-        localStorage.setItem(`${this.config.namespace}-user-id`, this.customUserId);
-      } catch (e2) {
-        console.warn("Could not persist user ID to localStorage");
-      }
-      void this.sendIdentifyEvent(this.customUserId, traits, true).then(() => this.refreshFeatureFlags());
-      if (this.sessionReplayRecorder) {
-        this.sessionReplayRecorder.updateUserId(this.customUserId);
-      }
-    }
-    setTraits(traits) {
-      if (!traits || typeof traits !== "object") {
-        console.error("Traits must be an object");
-        return;
-      }
-      const userId = this.customUserId;
-      if (!userId) {
-        console.warn("Cannot set traits without identifying user first. Call identify() first.");
-        return;
-      }
-      void this.sendIdentifyEvent(userId, traits, false).then(() => this.refreshFeatureFlags());
-    }
-    async sendIdentifyEvent(userId, traits, isNewIdentify = true) {
-      try {
-        await fetch(`${this.config.analyticsHost}/identify`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            site_id: this.config.siteId,
-            user_id: userId,
-            traits,
-            is_new_identify: isNewIdentify
-          }),
-          mode: "cors",
-          keepalive: true
-        });
-      } catch (error) {
-        console.error("Failed to send identify event:", error);
-      }
-    }
-    clearUserId() {
-      this.customUserId = null;
-      try {
-        localStorage.removeItem(`${this.config.namespace}-user-id`);
-      } catch (e2) {
-      }
-      if (this.sessionReplayRecorder) {
-        this.sessionReplayRecorder.updateUserId("");
-      }
-      void this.refreshFeatureFlags();
-    }
-    getUserId() {
-      return this.customUserId;
-    }
-    // Session Replay methods
-    startSessionReplay() {
-      if (this.sessionReplayRecorder) {
-        this.sessionReplayRecorder.startRecording();
-      } else {
-        console.warn("Session replay not initialized");
-      }
-    }
-    stopSessionReplay() {
-      if (this.sessionReplayRecorder) {
-        this.sessionReplayRecorder.stopRecording();
-      }
-    }
-    isSessionReplayActive() {
-      return this.sessionReplayRecorder?.isActive() ?? false;
-    }
     // Handle page changes for SPA
     onPageChange() {
-      void this.refreshFeatureFlags();
-      if (this.sessionReplayRecorder) {
-        this.sessionReplayRecorder.onPageChange();
-      }
     }
     // Cleanup
     cleanup() {
-      if (this.sessionReplayRecorder) {
-        this.sessionReplayRecorder.cleanup();
-      }
-    }
-  };
-
-  // ../../../node_modules/.pnpm/web-vitals@5.1.0/node_modules/web-vitals/dist/web-vitals.js
-  var e = -1;
-  var t = (t2) => {
-    addEventListener("pageshow", ((n2) => {
-      n2.persisted && (e = n2.timeStamp, t2(n2));
-    }), true);
-  };
-  var n = (e2, t2, n2, i2) => {
-    let s2, o2;
-    return (r2) => {
-      t2.value >= 0 && (r2 || i2) && (o2 = t2.value - (s2 ?? 0), (o2 || void 0 === s2) && (s2 = t2.value, t2.delta = o2, t2.rating = ((e3, t3) => e3 > t3[1] ? "poor" : e3 > t3[0] ? "needs-improvement" : "good")(t2.value, n2), e2(t2)));
-    };
-  };
-  var i = (e2) => {
-    requestAnimationFrame((() => requestAnimationFrame((() => e2()))));
-  };
-  var s = () => {
-    const e2 = performance.getEntriesByType("navigation")[0];
-    if (e2 && e2.responseStart > 0 && e2.responseStart < performance.now()) return e2;
-  };
-  var o = () => {
-    const e2 = s();
-    return e2?.activationStart ?? 0;
-  };
-  var r = (t2, n2 = -1) => {
-    const i2 = s();
-    let r2 = "navigate";
-    e >= 0 ? r2 = "back-forward-cache" : i2 && (document.prerendering || o() > 0 ? r2 = "prerender" : document.wasDiscarded ? r2 = "restore" : i2.type && (r2 = i2.type.replace(/_/g, "-")));
-    return { name: t2, value: n2, rating: "good", delta: 0, entries: [], id: `v5-${Date.now()}-${Math.floor(8999999999999 * Math.random()) + 1e12}`, navigationType: r2 };
-  };
-  var c = /* @__PURE__ */ new WeakMap();
-  function a(e2, t2) {
-    return c.get(e2) || c.set(e2, new t2()), c.get(e2);
-  }
-  var d = class {
-    constructor() {
-      __publicField(this, "t");
-      __publicField(this, "i", 0);
-      __publicField(this, "o", []);
-    }
-    h(e2) {
-      if (e2.hadRecentInput) return;
-      const t2 = this.o[0], n2 = this.o.at(-1);
-      this.i && t2 && n2 && e2.startTime - n2.startTime < 1e3 && e2.startTime - t2.startTime < 5e3 ? (this.i += e2.value, this.o.push(e2)) : (this.i = e2.value, this.o = [e2]), this.t?.(e2);
-    }
-  };
-  var h = (e2, t2, n2 = {}) => {
-    try {
-      if (PerformanceObserver.supportedEntryTypes.includes(e2)) {
-        const i2 = new PerformanceObserver(((e3) => {
-          Promise.resolve().then((() => {
-            t2(e3.getEntries());
-          }));
-        }));
-        return i2.observe({ type: e2, buffered: true, ...n2 }), i2;
-      }
-    } catch {
-    }
-  };
-  var f = (e2) => {
-    let t2 = false;
-    return () => {
-      t2 || (e2(), t2 = true);
-    };
-  };
-  var u = -1;
-  var l = /* @__PURE__ */ new Set();
-  var m = () => "hidden" !== document.visibilityState || document.prerendering ? 1 / 0 : 0;
-  var p = (e2) => {
-    if ("hidden" === document.visibilityState) {
-      if ("visibilitychange" === e2.type) for (const e3 of l) e3();
-      isFinite(u) || (u = "visibilitychange" === e2.type ? e2.timeStamp : 0, removeEventListener("prerenderingchange", p, true));
-    }
-  };
-  var v = () => {
-    if (u < 0) {
-      const e2 = o(), n2 = document.prerendering ? void 0 : globalThis.performance.getEntriesByType("visibility-state").filter(((t2) => "hidden" === t2.name && t2.startTime > e2))[0]?.startTime;
-      u = n2 ?? m(), addEventListener("visibilitychange", p, true), addEventListener("prerenderingchange", p, true), t((() => {
-        setTimeout((() => {
-          u = m();
-        }));
-      }));
-    }
-    return { get firstHiddenTime() {
-      return u;
-    }, onHidden(e2) {
-      l.add(e2);
-    } };
-  };
-  var g = (e2) => {
-    document.prerendering ? addEventListener("prerenderingchange", (() => e2()), true) : e2();
-  };
-  var y = [1800, 3e3];
-  var E = (e2, s2 = {}) => {
-    g((() => {
-      const c2 = v();
-      let a2, d2 = r("FCP");
-      const f2 = h("paint", ((e3) => {
-        for (const t2 of e3) "first-contentful-paint" === t2.name && (f2.disconnect(), t2.startTime < c2.firstHiddenTime && (d2.value = Math.max(t2.startTime - o(), 0), d2.entries.push(t2), a2(true)));
-      }));
-      f2 && (a2 = n(e2, d2, y, s2.reportAllChanges), t(((t2) => {
-        d2 = r("FCP"), a2 = n(e2, d2, y, s2.reportAllChanges), i((() => {
-          d2.value = performance.now() - t2.timeStamp, a2(true);
-        }));
-      })));
-    }));
-  };
-  var b = [0.1, 0.25];
-  var L = (e2, s2 = {}) => {
-    const o2 = v();
-    E(f((() => {
-      let c2, f2 = r("CLS", 0);
-      const u2 = a(s2, d), l2 = (e3) => {
-        for (const t2 of e3) u2.h(t2);
-        u2.i > f2.value && (f2.value = u2.i, f2.entries = u2.o, c2());
-      }, m2 = h("layout-shift", l2);
-      m2 && (c2 = n(e2, f2, b, s2.reportAllChanges), o2.onHidden((() => {
-        l2(m2.takeRecords()), c2(true);
-      })), t((() => {
-        u2.i = 0, f2 = r("CLS", 0), c2 = n(e2, f2, b, s2.reportAllChanges), i((() => c2()));
-      })), setTimeout(c2));
-    })));
-  };
-  var P = 0;
-  var T = 1 / 0;
-  var _ = 0;
-  var M = (e2) => {
-    for (const t2 of e2) t2.interactionId && (T = Math.min(T, t2.interactionId), _ = Math.max(_, t2.interactionId), P = _ ? (_ - T) / 7 + 1 : 0);
-  };
-  var w;
-  var C = () => w ? P : performance.interactionCount ?? 0;
-  var I = () => {
-    "interactionCount" in performance || w || (w = h("event", M, { type: "event", buffered: true, durationThreshold: 0 }));
-  };
-  var F = 0;
-  var k = class {
-    constructor() {
-      __publicField(this, "u", []);
-      __publicField(this, "l", /* @__PURE__ */ new Map());
-      __publicField(this, "m");
-      __publicField(this, "p");
-    }
-    v() {
-      F = C(), this.u.length = 0, this.l.clear();
-    }
-    L() {
-      const e2 = Math.min(this.u.length - 1, Math.floor((C() - F) / 50));
-      return this.u[e2];
-    }
-    h(e2) {
-      if (this.m?.(e2), !e2.interactionId && "first-input" !== e2.entryType) return;
-      const t2 = this.u.at(-1);
-      let n2 = this.l.get(e2.interactionId);
-      if (n2 || this.u.length < 10 || e2.duration > t2.P) {
-        if (n2 ? e2.duration > n2.P ? (n2.entries = [e2], n2.P = e2.duration) : e2.duration === n2.P && e2.startTime === n2.entries[0].startTime && n2.entries.push(e2) : (n2 = { id: e2.interactionId, entries: [e2], P: e2.duration }, this.l.set(n2.id, n2), this.u.push(n2)), this.u.sort(((e3, t3) => t3.P - e3.P)), this.u.length > 10) {
-          const e3 = this.u.splice(10);
-          for (const t3 of e3) this.l.delete(t3.id);
-        }
-        this.p?.(n2);
-      }
-    }
-  };
-  var A = (e2) => {
-    const t2 = globalThis.requestIdleCallback || setTimeout;
-    "hidden" === document.visibilityState ? e2() : (e2 = f(e2), addEventListener("visibilitychange", e2, { once: true, capture: true }), t2((() => {
-      e2(), removeEventListener("visibilitychange", e2, { capture: true });
-    })));
-  };
-  var B = [200, 500];
-  var S = (e2, i2 = {}) => {
-    if (!globalThis.PerformanceEventTiming || !("interactionId" in PerformanceEventTiming.prototype)) return;
-    const s2 = v();
-    g((() => {
-      I();
-      let o2, c2 = r("INP");
-      const d2 = a(i2, k), f2 = (e3) => {
-        A((() => {
-          for (const t3 of e3) d2.h(t3);
-          const t2 = d2.L();
-          t2 && t2.P !== c2.value && (c2.value = t2.P, c2.entries = t2.entries, o2());
-        }));
-      }, u2 = h("event", f2, { durationThreshold: i2.durationThreshold ?? 40 });
-      o2 = n(e2, c2, B, i2.reportAllChanges), u2 && (u2.observe({ type: "first-input", buffered: true }), s2.onHidden((() => {
-        f2(u2.takeRecords()), o2(true);
-      })), t((() => {
-        d2.v(), c2 = r("INP"), o2 = n(e2, c2, B, i2.reportAllChanges);
-      })));
-    }));
-  };
-  var N = class {
-    constructor() {
-      __publicField(this, "m");
-    }
-    h(e2) {
-      this.m?.(e2);
-    }
-  };
-  var q = [2500, 4e3];
-  var x = (e2, s2 = {}) => {
-    g((() => {
-      const c2 = v();
-      let d2, u2 = r("LCP");
-      const l2 = a(s2, N), m2 = (e3) => {
-        s2.reportAllChanges || (e3 = e3.slice(-1));
-        for (const t2 of e3) l2.h(t2), t2.startTime < c2.firstHiddenTime && (u2.value = Math.max(t2.startTime - o(), 0), u2.entries = [t2], d2());
-      }, p2 = h("largest-contentful-paint", m2);
-      if (p2) {
-        d2 = n(e2, u2, q, s2.reportAllChanges);
-        const o2 = f((() => {
-          m2(p2.takeRecords()), p2.disconnect(), d2(true);
-        })), c3 = (e3) => {
-          e3.isTrusted && (A(o2), removeEventListener(e3.type, c3, { capture: true }));
-        };
-        for (const e3 of ["keydown", "click", "visibilitychange"]) addEventListener(e3, c3, { capture: true });
-        t(((t2) => {
-          u2 = r("LCP"), d2 = n(e2, u2, q, s2.reportAllChanges), i((() => {
-            u2.value = performance.now() - t2.timeStamp, d2(true);
-          }));
-        }));
-      }
-    }));
-  };
-  var H = [800, 1800];
-  var O = (e2) => {
-    document.prerendering ? g((() => O(e2))) : "complete" !== document.readyState ? addEventListener("load", (() => O(e2)), true) : setTimeout(e2);
-  };
-  var $ = (e2, i2 = {}) => {
-    let c2 = r("TTFB"), a2 = n(e2, c2, H, i2.reportAllChanges);
-    O((() => {
-      const d2 = s();
-      d2 && (c2.value = Math.max(d2.responseStart - o(), 0), c2.entries = [d2], a2(true), t((() => {
-        c2 = r("TTFB", 0), a2 = n(e2, c2, H, i2.reportAllChanges), a2(true);
-      })));
-    }));
-  };
-
-  // webVitals.ts
-  var SEND_DELAY_MS = 2e4;
-  var WebVitalsCollector = class {
-    constructor(onReady) {
-      this.data = {
-        lcp: null,
-        cls: null,
-        inp: null,
-        fcp: null,
-        ttfb: null
-      };
-      this.sent = false;
-      this.timeout = null;
-      this.onReadyCallback = null;
-      this.onReadyCallback = onReady;
-    }
-    initialize() {
-      try {
-        x(this.collectMetric.bind(this), { reportAllChanges: true });
-        L(this.collectMetric.bind(this), { reportAllChanges: true });
-        S(this.collectMetric.bind(this), { reportAllChanges: true });
-        E(this.collectMetric.bind(this));
-        $(this.collectMetric.bind(this));
-        this.timeout = setTimeout(() => this.sendData(), SEND_DELAY_MS);
-        document.addEventListener("visibilitychange", () => {
-          if (document.visibilityState === "hidden") {
-            this.sendData();
-          }
-        });
-        window.addEventListener("pagehide", () => this.sendData());
-      } catch (e2) {
-        console.warn("Error initializing web vitals tracking:", e2);
-      }
-    }
-    collectMetric(metric) {
-      if (this.sent) return;
-      const metricName = metric.name.toLowerCase();
-      this.data[metricName] = metric.value;
-    }
-    sendData() {
-      if (this.sent) return;
-      this.sent = true;
-      if (this.timeout) {
-        clearTimeout(this.timeout);
-        this.timeout = null;
-      }
-      if (this.onReadyCallback) {
-        this.onReadyCallback(this.data);
-      }
-    }
-    getData() {
-      return { ...this.data };
-    }
-  };
-
-  // clickTracking.ts
-  var CLICK_THROTTLE_MS = 1e3;
-  var ClickTrackingManager = class {
-    constructor(tracker, config) {
-      this.lastClickAt = /* @__PURE__ */ new WeakMap();
-      this.tracker = tracker;
-      this.config = config;
-    }
-    initialize() {
-      document.addEventListener("click", this.handleClick.bind(this), true);
-    }
-    handleClick(event) {
-      const target = event.target;
-      if (this.config.trackButtonClicks && this.isButton(target)) {
-        this.trackButtonClick(target);
-      }
-    }
-    isButton(element) {
-      if (element.tagName === "BUTTON") return true;
-      if (element.getAttribute("role") === "button") return true;
-      if (element.tagName === "INPUT") {
-        const type = element.type?.toLowerCase();
-        if (type === "submit" || type === "button") return true;
-      }
-      let parent = element.parentElement;
-      let depth = 0;
-      while (parent && depth < 3) {
-        if (parent.tagName === "BUTTON") return true;
-        if (parent.getAttribute("role") === "button") return true;
-        parent = parent.parentElement;
-        depth++;
-      }
-      return false;
-    }
-    trackButtonClick(element) {
-      const buttonElement = this.findButton(element);
-      if (!buttonElement) return;
-      if (buttonElement.hasAttribute("data-rybbit-event")) return;
-      const now = Date.now();
-      const lastAt = this.lastClickAt.get(buttonElement);
-      if (lastAt !== void 0 && now - lastAt < CLICK_THROTTLE_MS) return;
-      this.lastClickAt.set(buttonElement, now);
-      const properties = {
-        text: this.getElementText(buttonElement),
-        ...this.extractDataAttributes(buttonElement)
-      };
-      this.tracker.trackButtonClick(properties);
-    }
-    extractDataAttributes(element) {
-      const attrs = {};
-      for (const attr of element.attributes) {
-        if (attr.name.startsWith("data-rybbit-prop-")) {
-          const key = attr.name.replace("data-rybbit-prop-", "");
-          attrs[key] = attr.value;
-        }
-      }
-      return attrs;
-    }
-    findButton(element) {
-      if (element.tagName === "BUTTON") return element;
-      if (element.getAttribute("role") === "button") return element;
-      if (element.tagName === "INPUT") {
-        const type = element.type?.toLowerCase();
-        if (type === "submit" || type === "button") return element;
-      }
-      let parent = element.parentElement;
-      let depth = 0;
-      while (parent && depth < 3) {
-        if (parent.tagName === "BUTTON") return parent;
-        if (parent.getAttribute("role") === "button") return parent;
-        parent = parent.parentElement;
-        depth++;
-      }
-      return null;
-    }
-    getElementText(element) {
-      const text = element.textContent?.trim().substring(0, 100);
-      if (text) return text;
-      const ariaLabel = element.getAttribute("aria-label")?.trim().substring(0, 100);
-      if (ariaLabel) return ariaLabel;
-      if (element.tagName === "INPUT") {
-        const value = element.value?.trim().substring(0, 100);
-        if (value) return value;
-      }
-      const title = element.getAttribute("title")?.trim().substring(0, 100);
-      if (title) return title;
-      return void 0;
-    }
-    cleanup() {
-      document.removeEventListener("click", this.handleClick.bind(this), true);
-    }
-  };
-
-  // copyTracking.ts
-  var CopyTrackingManager = class {
-    constructor(tracker) {
-      this.tracker = tracker;
-    }
-    initialize() {
-      document.addEventListener("copy", this.handleCopy.bind(this));
-    }
-    handleCopy() {
-      const selection = window.getSelection();
-      if (!selection || selection.isCollapsed) return;
-      const text = selection.toString();
-      const textLength = text.length;
-      if (textLength === 0) return;
-      const anchorNode = selection.anchorNode;
-      const sourceElement = anchorNode instanceof HTMLElement ? anchorNode : anchorNode?.parentElement;
-      if (!sourceElement) return;
-      const properties = {
-        text: text.substring(0, 500),
-        ...textLength > 500 && { textLength },
-        sourceElement: sourceElement.tagName.toLowerCase()
-      };
-      this.tracker.trackCopy(properties);
-    }
-    cleanup() {
-      document.removeEventListener("copy", this.handleCopy.bind(this));
-    }
-  };
-
-  // formTracking.ts
-  function getFormProperty(form, key) {
-    return Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, key)?.get?.call(form);
-  }
-  var FormTrackingManager = class {
-    constructor(tracker, config) {
-      this.tracker = tracker;
-      this.config = config;
-      this.boundHandleSubmit = this.handleSubmit.bind(this);
-      this.boundHandleChange = this.handleChange.bind(this);
-    }
-    initialize() {
-      document.addEventListener("submit", this.boundHandleSubmit, true);
-      document.addEventListener("change", this.boundHandleChange, true);
-    }
-    cleanup() {
-      document.removeEventListener("submit", this.boundHandleSubmit, true);
-      document.removeEventListener("change", this.boundHandleChange, true);
-    }
-    handleSubmit(event) {
-      const form = event.target;
-      if (!(form instanceof HTMLFormElement)) return;
-      const properties = {
-        formId: form.getAttribute("id") || "",
-        formName: form.getAttribute("name") || "",
-        formAction: getFormProperty(form, "action") || "",
-        method: (getFormProperty(form, "method") || "get").toUpperCase(),
-        fieldCount: getFormProperty(form, "elements")?.length ?? 0,
-        ariaLabel: form.getAttribute("aria-label") || void 0,
-        ...this.extractDataAttributes(form)
-      };
-      this.tracker.trackFormSubmit(properties);
-    }
-    handleChange(event) {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      const tagName = target.tagName.toUpperCase();
-      if (!["INPUT", "SELECT", "TEXTAREA"].includes(tagName)) return;
-      if (target.disabled) return;
-      if (target.readOnly) return;
-      if (tagName === "INPUT") {
-        const inputType = target.type?.toLowerCase();
-        if (inputType === "hidden" || inputType === "password") return;
-      }
-      const inputName = target.name || target.id || target.getAttribute("aria-label") || target.placeholder || "";
-      const properties = {
-        element: tagName.toLowerCase(),
-        inputType: tagName === "INPUT" ? target.type?.toLowerCase() : void 0,
-        inputName,
-        formId: target.form?.getAttribute("id") || void 0,
-        formName: target.form?.getAttribute("name") || void 0,
-        ...this.extractDataAttributes(target)
-      };
-      this.tracker.trackInputChange(properties);
-    }
-    extractDataAttributes(element) {
-      const attrs = {};
-      for (const attr of element.attributes) {
-        if (attr.name.startsWith("data-rybbit-prop-")) {
-          const key = attr.name.replace("data-rybbit-prop-", "");
-          attrs[key] = attr.value;
-        }
-      }
-      return attrs;
     }
   };
 
@@ -1813,47 +798,11 @@
       return;
     }
     const tracker = new Tracker(config);
-    if (config.enableWebVitals) {
-      const webVitalsCollector = new WebVitalsCollector((vitals) => {
-        tracker.trackWebVitals(vitals);
-      });
-      webVitalsCollector.initialize();
-    }
-    let clickManager = null;
-    let copyManager = null;
-    let formManager = null;
-    if (config.trackButtonClicks) {
-      clickManager = new ClickTrackingManager(tracker, config);
-      clickManager.initialize();
-    }
-    if (config.trackCopy) {
-      copyManager = new CopyTrackingManager(tracker);
-      copyManager.initialize();
-    }
-    if (config.trackFormInteractions) {
-      formManager = new FormTrackingManager(tracker, config);
-      formManager.initialize();
-    }
-    if (config.trackErrors) {
-      window.addEventListener("error", (event) => {
-        tracker.trackError(event.error || new Error(event.message), {
-          filename: event.filename,
-          lineno: event.lineno,
-          colno: event.colno
-        });
-      });
-      window.addEventListener("unhandledrejection", (event) => {
-        const error = event.reason instanceof Error ? event.reason : new Error(String(event.reason));
-        tracker.trackError(error, {
-          type: "unhandledrejection"
-        });
-      });
-    }
     const trackPageview = () => tracker.trackPageviewIfUrlChanged();
     const debouncedTrackPageview = config.debounceDuration > 0 ? debounce(trackPageview, config.debounceDuration) : trackPageview;
     function setupEventListeners() {
-      document.addEventListener("click", function(e2) {
-        let target = e2.target;
+      document.addEventListener("click", function(e) {
+        let target = e.target;
         while (target && target !== document.documentElement) {
           if (target.hasAttribute("data-rybbit-event")) {
             const eventName = target.getAttribute("data-rybbit-event");
@@ -1872,7 +821,7 @@
           target = target.parentElement;
         }
         if (config.trackOutbound) {
-          const link = e2.target.closest("a");
+          const link = e.target.closest("a");
           if (link?.href && isOutboundLink(link.href)) {
             tracker.trackOutbound(link.href, link.innerText || link.textContent || "", link.target || "_self");
           }
@@ -1904,30 +853,32 @@
     window[config.namespace] = {
       pageview: () => tracker.trackPageview(),
       event: (name, properties = {}) => tracker.trackEvent(name, properties),
-      error: (error, properties = {}) => tracker.trackError(error, properties),
+      error: (_error, _properties = {}) => {
+      },
       trackOutbound: (url, text = "", target = "_self") => tracker.trackOutbound(url, text, target),
-      identify: (userId, traits) => tracker.identify(userId, traits),
-      setTraits: (traits) => tracker.setTraits(traits),
-      clearUserId: () => tracker.clearUserId(),
-      getUserId: () => tracker.getUserId(),
-      flag: (key, fallback) => tracker.getFeatureFlag(key, fallback),
-      flagPayload: (key, fallback) => tracker.getFeatureFlagPayload(key, fallback),
-      flags: () => tracker.getFeatureFlags(),
-      flagPayloads: () => tracker.getFeatureFlagPayloads(),
+      identify: () => {
+      },
+      setTraits: () => {
+      },
+      clearUserId: () => {
+      },
+      getUserId: () => null,
+      flag: (_key, fallback) => fallback,
+      flagPayload: (_key, fallback) => fallback,
+      flags: () => ({}),
+      flagPayloads: () => ({}),
       onReady: (callback) => callback(window[config.namespace]),
-      startSessionReplay: () => tracker.startSessionReplay(),
-      stopSessionReplay: () => tracker.stopSessionReplay(),
-      isSessionReplayActive: () => tracker.isSessionReplayActive()
+      startSessionReplay: () => {
+      },
+      stopSessionReplay: () => {
+      },
+      isSessionReplayActive: () => false
     };
     const api = window[config.namespace];
     for (const [method, args] of earlyQueue) {
       api[method](...args);
     }
     setupEventListeners();
-    window.addEventListener("beforeunload", () => {
-      clickManager?.cleanup();
-      copyManager?.cleanup();
-    });
     if (config.autoTrackPageview) {
       tracker.trackPageview();
     }

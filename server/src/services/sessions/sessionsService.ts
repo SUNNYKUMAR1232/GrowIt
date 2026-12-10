@@ -2,7 +2,6 @@ import crypto from "crypto";
 import { nanoid } from "nanoid";
 import { createServiceLogger } from "../../lib/logger/logger.js";
 import { sessionRedis, sessionGetOrCreate } from "../../db/redis/redis.js";
-import { pickReplaySession, REPLAY_SESSION_LUA } from "./replaySession.js";
 
 // Sessions expire after this much inactivity. Redis refreshes the TTL on every
 // event (sliding window) and evicts the key automatically once it lapses — there
@@ -26,11 +25,6 @@ interface CachedSession {
 export class SessionsService {
   private logger = createServiceLogger("sessions");
   private fallbackCache = new Map<string, CachedSession>();
-  // Like fallbackCache, for the session each replay is recording into: kept on
-  // every replay batch Redis resolves, and slid only by replay batches, so a
-  // Redis outage neither moves a replay to an invented id nor splits it every
-  // 30 minutes (each split a fresh size budget).
-  private replayFallbackCache = new Map<string, CachedSession>();
 
   private getSessionKey(userId: string, siteId: number, identifiedUserId?: string): string {
     if (identifiedUserId) {
@@ -81,51 +75,6 @@ export class SessionsService {
     }
   }
 
-  /**
-   * The session a session replay batch belongs to (see replaySession.ts),
-   * resolved without renewing the analytics session: an open tab sends batches
-   * on background DOM churn alone, and that used to keep the visitor's session
-   * alive indefinitely. Only tracked events renew it now.
-   * `needsFullSnapshot` asks the recorder for one: the replay is waiting to
-   * follow a new session, or has none in the session it opened.
-   */
-  async resolveReplaySession({
-    userId,
-    identifiedUserId,
-    siteId,
-    hasFullSnapshot,
-  }: {
-    userId: string;
-    identifiedUserId?: string;
-    siteId: number;
-    hasFullSnapshot: boolean;
-  }): Promise<{ sessionId: string; needsFullSnapshot: boolean }> {
-    const key = this.getSessionKey(userId, siteId, identifiedUserId);
-    const candidate = nanoid(14);
-
-    try {
-      const [sessionId, needsFullSnapshot] = (await sessionRedis.eval(
-        REPLAY_SESSION_LUA,
-        2,
-        key,
-        `replay-${key}`,
-        candidate,
-        SESSION_TTL_MS,
-        hasFullSnapshot ? "1" : "0"
-      )) as [string, number];
-      // Only a session this created starts a fresh window in the fallback
-      // mirror; an existing one keeps the expiry its events gave it.
-      if (sessionId === candidate) {
-        this.rememberSession(this.fallbackCache, key, sessionId);
-      }
-      this.rememberSession(this.replayFallbackCache, key, sessionId);
-      return { sessionId, needsFullSnapshot: Number(needsFullSnapshot) === 1 };
-    } catch (error) {
-      this.logger.error(error as Error, "Redis session lookup failed; using in-process fallback session id");
-      return this.fallbackReplaySession(key, candidate, hasFullSnapshot);
-    }
-  }
-
   /** Cache the resolved session id with a fresh sliding expiry, LRU-bounded. */
   private rememberSession(cache: Map<string, CachedSession>, key: string, sessionId: string): void {
     // Re-insert to mark as most-recently-used (Map preserves insertion order).
@@ -153,25 +102,6 @@ export class SessionsService {
     const sessionId = this.liveSessionId(this.fallbackCache, key) ?? candidate;
     this.rememberSession(this.fallbackCache, key, sessionId);
     return sessionId;
-  }
-
-  /** `resolveReplaySession` without Redis, on the in-process mirrors. */
-  private fallbackReplaySession(
-    key: string,
-    candidate: string,
-    hasFullSnapshot: boolean
-  ): { sessionId: string; needsFullSnapshot: boolean } {
-    const choice = pickReplaySession(
-      this.liveSessionId(this.fallbackCache, key),
-      this.liveSessionId(this.replayFallbackCache, key),
-      hasFullSnapshot
-    );
-    const sessionId = choice.sessionId ?? candidate;
-    if (choice.sessionId === null) {
-      this.rememberSession(this.fallbackCache, key, sessionId);
-    }
-    this.rememberSession(this.replayFallbackCache, key, sessionId);
-    return { sessionId, needsFullSnapshot: choice.needsFullSnapshot };
   }
 
   /** Close the dedicated session Redis connection during graceful shutdown. */

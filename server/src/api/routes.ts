@@ -20,31 +20,12 @@ import {
   updateAdminSubscriptionOverride,
 } from "./admin/index.js";
 import {
-  createAnnotation,
-  createDashboard,
-  createSegment,
-  createFunnel,
   createGoal,
-  deleteAnnotation,
-  deleteDashboard,
-  deleteSegment,
-  deleteFunnel,
   deleteGoal,
-  deleteUser,
-  generatePdfReport,
-  getAnnotations,
-  getDashboard,
-  getDashboards,
-  getSegment,
-  getSegments,
   getBotAiSummary,
   getBotDimension,
   getBotOverview,
   getBotTimeSeries,
-  getErrorBucketed,
-  getErrorEvents,
-  getErrorNames,
-  generateCustomQuery,
   getEventBucketed,
   getEventNames,
   getEventNameStats,
@@ -54,18 +35,11 @@ import {
   getAutocaptureValues,
   getEventProperties,
   getEvents,
-  getFunnel,
-  getFunnelStepSessions,
-  getFunnelSummaries,
-  getFunnels,
   getGoalPreview,
   getGoalSessions,
   getGoalTimeSeries,
   getGoals,
   getGoalsSummary,
-  getJourneys,
-  getJourneySessions,
-  getJourneySummary,
   getLiveUsercount,
   getMetric,
   getMetricLite,
@@ -81,64 +55,17 @@ import {
   getPages,
   getPagesSummary,
   getPageTrends,
-  getPerformanceByDimension,
-  getPerformanceOverview,
-  getPerformanceTimeSeries,
   getRetention,
   getSession,
   getSessionLocations,
   getSessions,
   getSessionsSummary,
   getSiteEventCount,
-  getUserGoals,
-  getUserInfo,
-  getUserSegments,
-  getUserSessionCount,
-  getUserSessionGoals,
-  getUserSummary,
-  getUserTraitBreakdown,
-  getUserTraitKeys,
-  getUserTraitValueUsers,
-  getUserTraitValues,
-  getUsers,
-  getUsersSummary,
-  identifyUser,
-  runCustomQuery,
-  runDashboardCardQuery,
-  updateAnnotation,
-  updateDashboard,
-  updateSegment,
-  expandSegmentParam,
   updateGoal,
-  updateUserTraits,
 } from "./analytics/index.js";
 import { getConfig, getVersion } from "./getConfig.js";
-import {
-  createExperiment,
-  deleteExperiment,
-  getExperimentResults,
-  getExperimentTimeseries,
-  getExperiments,
-  updateExperiment,
-} from "./experiments/index.js";
-import {
-  createFeatureFlag,
-  deleteFeatureFlag,
-  evaluateFeatureFlags,
-  evaluateServerFeatureFlags,
-  getFeatureFlags,
-  updateFeatureFlag,
-} from "./featureFlags/index.js";
-import { connectGSC, disconnectGSC, getGSCData, getGSCStatus, gscCallback, selectGSCProperty } from "./gsc/index.js";
 import { updateMemberSiteAccess } from "./memberAccess/index.js";
 import { listTeams, createTeam, updateTeam, deleteTeam } from "./teams/index.js";
-import { signDpa } from "./dpa/signDpa.js";
-import {
-  deleteSessionReplay,
-  getSessionReplayEvents,
-  getSessionReplays,
-  recordSessionReplay,
-} from "./sessionReplay/index.js";
 import {
   addSite,
   batchImportEvents,
@@ -147,7 +74,6 @@ import {
   createSiteImport,
   deleteSite,
   deleteSiteImport,
-  getEmbedStats,
   getFavicon,
   getSite,
   getSiteExcludedCountries,
@@ -158,16 +84,12 @@ import {
   getSiteExcludedASNs,
   getSiteExcludedQueryParams,
   getSiteHasData,
-  checkInstall,
   getSiteImports,
-  getSiteIsPublic,
   getSiteUsage,
-  getSitePrivateLinkConfig,
   getSitesFromOrg,
   getTrackingConfig,
   moveSite,
   updateSiteConfig,
-  updateSitePrivateLinkConfig,
 } from "./sites/index.js";
 import {
   createCheckoutSession,
@@ -189,12 +111,8 @@ import {
   getOrgApiUsage,
   getUserOrganizations,
   listOrganizationMembers,
-  oneClickUnsubscribeMarketing,
-  oneClickUnsubscribeReports,
-  unsubscribeMarketing,
   updateAccountSettings,
 } from "./user/index.js";
-import { exportEvents, getExportEventsCount } from "./analytics/exportEvents.js";
 import { createDashboardCache } from "./analytics/utils/dashboardCache.js";
 import { filterParamError } from "./analytics/utils/getFilterStatement.js";
 import { validateHttpTimeParams } from "./analytics/utils/query-validation.js";
@@ -221,7 +139,6 @@ import {
 } from "../lib/auth-middleware.js";
 import { IS_CLOUD } from "../lib/const.js";
 import { keepRawJsonBody } from "../lib/rawBody.js";
-import { mcpRoutes } from "../mcp/index.js";
 
 // Reject requests whose shared time query params are present but invalid.
 // Historically they were silently dropped, so endpoints ran over all time and
@@ -269,7 +186,6 @@ const site = (
     requireSitePermission(permission, { allowPublic: options.allowPublic }),
     ...(options.validateTime === false ? [] : [validateTimeParams]),
     ...(options.validateFilters === false ? [] : [validateFilterParam]),
-    expandSegmentParam,
   ] as any,
   config: { access: { level: "site", permission, allowPublic: !!options.allowPublic } as RouteAccess },
 });
@@ -306,29 +222,9 @@ const cachedAnalyticsRead = cacheDashboard(publicAnalyticsRead);
 const publicSessionsRead = publicSite("sessions:read");
 const publicEventsRead = publicSite("events:read");
 const cachedEventsRead = cacheDashboard(publicEventsRead);
-const publicUsersRead = publicSite("users:read");
-const publicFunnelsRead = publicSite("funnels:read");
 const publicGoalsRead = publicSite("goals:read");
 const publicSitesRead = publicSite("sites:read");
-const publicReplayRead = publicSite("replay:read");
-// Search Console's `filters` param is its own {dimension, operator, expression}
-// shape, validated by the handler.
-const publicGscRead = site("gsc:read", { allowPublic: true, validateFilters: false });
-// Annotations validate their own optional start/end bounds (either may stand
-// alone), so the shared time validator is left off this chain.
-const publicAnnotationsRead = site("annotations:read", { allowPublic: true, validateTime: false });
-const publicSegmentsRead = publicSite("segments:read");
 
-// User-authored SQL fans out real ClickHouse work per call (a dashboard runs
-// one query per card), and /generate spends OpenRouter credit. Cap per user.
-const customQueryRateLimit = { max: 60, timeWindow: "1 minute" };
-const generateQueryRateLimit = { max: 20, timeWindow: "1 minute" };
-// Each export streams up to EXPORT_MAX_ROWS rows; a few per minute covers a
-// script walking month by month.
-const exportRateLimit = { max: 10, timeWindow: "1 minute" };
-// The count scans the same range as the export; the settings tab asks once per
-// range change.
-const exportCountRateLimit = { max: 30, timeWindow: "1 minute" };
 // The inline goal form asks for a preview as the pattern is typed (debounced).
 const goalPreviewRateLimit = { max: 60, timeWindow: "1 minute" };
 const withRateLimit = <T extends { preHandler: unknown; config?: object }>(
@@ -355,44 +251,15 @@ async function analyticsRoutes(fastify: FastifyInstance) {
   fastify.get("/sites/:siteId/pages", cachedAnalyticsRead, getPages);
   fastify.get("/sites/:siteId/pages/summary", cachedAnalyticsRead, getPagesSummary);
   fastify.get("/sites/:siteId/pages/trends", cachedAnalyticsRead, getPageTrends);
-  fastify.get("/sites/:siteId/errors/names", publicAnalyticsRead, getErrorNames);
-  fastify.get("/sites/:siteId/errors/events", publicAnalyticsRead, getErrorEvents);
-  fastify.get("/sites/:siteId/errors/time-series", publicAnalyticsRead, getErrorBucketed);
   fastify.get("/sites/:siteId/retention", publicAnalyticsRead, getRetention);
   fastify.get("/sites/:siteId/has-data", publicSitesRead, getSiteHasData);
-  fastify.get("/sites/:siteId/is-public", publicSitesRead, getSiteIsPublic);
   fastify.get("/sites/:siteId/sessions", publicSessionsRead, getSessions);
   fastify.get("/sites/:siteId/sessions/summary", publicSessionsRead, getSessionsSummary);
   fastify.get("/sites/:siteId/sessions/:sessionId", publicSessionsRead, getSession);
   fastify.get("/sites/:siteId/events", publicEventsRead, getEvents);
   fastify.get("/sites/:siteId/events/time-series", publicEventsRead, getEventBucketed);
   fastify.get("/sites/:siteId/events/count", publicEventsRead, getSiteEventCount);
-  fastify.get("/sites/:siteId/users", publicUsersRead, getUsers);
-
-  fastify.get("/sites/:siteId/users/summary", publicUsersRead, getUsersSummary);
-  fastify.get("/sites/:siteId/users/session-count", publicUsersRead, getUserSessionCount);
-  fastify.get("/sites/:siteId/users/:userId", publicUsersRead, getUserInfo);
-  fastify.get("/sites/:siteId/users/:userId/summary", publicUsersRead, getUserSummary);
-  fastify.get("/sites/:siteId/users/:userId/goals", publicUsersRead, getUserGoals);
-  fastify.get("/sites/:siteId/users/:userId/session-goals", publicUsersRead, getUserSessionGoals);
-  fastify.get("/sites/:siteId/users/:userId/segments", publicUsersRead, getUserSegments);
-  fastify.post("/sites/:siteId/users/identify", site("users:write"), identifyUser);
-  fastify.put("/sites/:siteId/users/:userId/traits", site("users:write"), updateUserTraits);
-  fastify.delete("/sites/:siteId/users/:userId", site("users:delete"), deleteUser);
-  fastify.get("/sites/:siteId/user-traits/keys", publicUsersRead, getUserTraitKeys);
-  fastify.get("/sites/:siteId/user-traits/values", publicUsersRead, getUserTraitValues);
-  fastify.get("/sites/:siteId/user-traits/users", publicUsersRead, getUserTraitValueUsers);
-  fastify.get("/sites/:siteId/user-traits/breakdown", publicUsersRead, getUserTraitBreakdown);
   fastify.get("/sites/:siteId/sessions/locations", publicSessionsRead, getSessionLocations);
-  fastify.get("/sites/:siteId/funnels", publicFunnelsRead, getFunnels);
-  fastify.get("/sites/:siteId/funnels/summary", publicFunnelsRead, getFunnelSummaries);
-  fastify.get("/sites/:siteId/journeys", publicAnalyticsRead, getJourneys);
-  fastify.get("/sites/:siteId/journeys/summary", publicAnalyticsRead, getJourneySummary);
-  fastify.get("/sites/:siteId/journeys/sessions", publicSessionsRead, getJourneySessions);
-  fastify.post("/sites/:siteId/funnels/analyze", publicFunnelsRead, getFunnel);
-  fastify.post("/sites/:siteId/funnels/:stepNumber/sessions", publicFunnelsRead, getFunnelStepSessions);
-  fastify.post("/sites/:siteId/funnels", site("funnels:write"), createFunnel);
-  fastify.delete("/sites/:siteId/funnels/:funnelId", site("funnels:write"), deleteFunnel);
   fastify.get("/sites/:siteId/goals", publicGoalsRead, getGoals);
   fastify.get("/sites/:siteId/goals/summary", publicGoalsRead, getGoalsSummary);
   fastify.get("/sites/:siteId/goals/time-series", publicGoalsRead, getGoalTimeSeries);
@@ -405,44 +272,6 @@ async function analyticsRoutes(fastify: FastifyInstance) {
   );
   fastify.delete("/sites/:siteId/goals/:goalId", site("goals:write"), deleteGoal);
   fastify.put("/sites/:siteId/goals/:goalId", site("goals:write"), updateGoal);
-  // Timeline annotations. Read is public-guarded so public dashboards and
-  // private links get the annotations marked public; writes need site access.
-  fastify.get("/sites/:siteId/annotations", publicAnnotationsRead, getAnnotations);
-  fastify.post("/sites/:siteId/annotations", site("annotations:write"), createAnnotation);
-  fastify.put("/sites/:siteId/annotations/:annotationId", site("annotations:write"), updateAnnotation);
-  fastify.delete("/sites/:siteId/annotations/:annotationId", site("annotations:write"), deleteAnnotation);
-  fastify.get("/sites/:siteId/dashboards", site("dashboards:read"), getDashboards);
-  fastify.get("/sites/:siteId/dashboards/:dashboardId", site("dashboards:read"), getDashboard);
-  fastify.post("/sites/:siteId/dashboards", site("dashboards:write"), createDashboard);
-  fastify.put("/sites/:siteId/dashboards/:dashboardId", site("dashboards:write"), updateDashboard);
-  fastify.delete("/sites/:siteId/dashboards/:dashboardId", site("dashboards:write"), deleteDashboard);
-
-  // Saved segments. Reads allow public/private-link viewers (they only see
-  // public segments); writes need site access and are further gated per row.
-  fastify.get("/sites/:siteId/segments", publicSegmentsRead, getSegments);
-  fastify.get("/sites/:siteId/segments/:segmentId", publicSegmentsRead, getSegment);
-  fastify.post("/sites/:siteId/segments", site("segments:write"), createSegment);
-  fastify.put("/sites/:siteId/segments/:segmentId", site("segments:write"), updateSegment);
-  fastify.delete("/sites/:siteId/segments/:segmentId", site("segments:write"), deleteSegment);
-  // The card body carries caller-written SQL, so this is a custom query: a
-  // dashboards:read credential alone must not be able to read raw events.
-  fastify.post(
-    "/sites/:siteId/dashboards/run-card",
-    withRateLimit(site("sql:read"), customQueryRateLimit),
-    runDashboardCardQuery
-  );
-  fastify.get("/sites/:siteId/feature-flags", site("flags:read"), getFeatureFlags);
-  fastify.post("/sites/:siteId/feature-flags", site("flags:write"), createFeatureFlag);
-  fastify.put("/sites/:siteId/feature-flags/:flagId", site("flags:write"), updateFeatureFlag);
-  fastify.delete("/sites/:siteId/feature-flags/:flagId", site("flags:write"), deleteFeatureFlag);
-  fastify.post("/sites/:siteId/feature-flags/evaluate", site("flags:read"), evaluateServerFeatureFlags);
-  fastify.post("/site/:siteId/feature-flags/evaluate", publicRoute, evaluateFeatureFlags);
-  fastify.get("/sites/:siteId/experiments", site("experiments:read"), getExperiments);
-  fastify.post("/sites/:siteId/experiments", site("experiments:write"), createExperiment);
-  fastify.put("/sites/:siteId/experiments/:experimentId", site("experiments:write"), updateExperiment);
-  fastify.delete("/sites/:siteId/experiments/:experimentId", site("experiments:write"), deleteExperiment);
-  fastify.get("/sites/:siteId/experiments/:experimentId/results", site("experiments:read"), getExperimentResults);
-  fastify.get("/sites/:siteId/experiments/:experimentId/timeseries", site("experiments:read"), getExperimentTimeseries);
   fastify.get("/sites/:siteId/events/names", cachedEventsRead, getEventNames);
   fastify.get("/sites/:siteId/events/names/stats", cachedEventsRead, getEventNameStats);
   fastify.get("/sites/:siteId/events/overview", cachedEventsRead, getEventsOverview);
@@ -452,39 +281,10 @@ async function analyticsRoutes(fastify: FastifyInstance) {
   fastify.get("/sites/:siteId/events/autocapture-values", publicEventsRead, getAutocaptureValues);
   fastify.get("/sites/:siteId/events/outbound", cachedEventsRead, getOutboundLinks);
   fastify.get("/org-event-count/:organizationId", org("analytics:read"), getOrgEventCount);
-  fastify.post(
-    "/organizations/:organizationId/analytics/query",
-    withRateLimit(org("sql:read"), customQueryRateLimit),
-    runCustomQuery
-  );
-  fastify.post(
-    "/organizations/:organizationId/analytics/query/generate",
-    withRateLimit(org("sql:read"), generateQueryRateLimit),
-    generateCustomQuery
-  );
-  fastify.get("/sites/:siteId/performance/overview", publicAnalyticsRead, getPerformanceOverview);
-  fastify.get("/sites/:siteId/performance/time-series", publicAnalyticsRead, getPerformanceTimeSeries);
-  fastify.get("/sites/:siteId/performance/by-dimension", publicAnalyticsRead, getPerformanceByDimension);
   fastify.get("/sites/:siteId/bots/overview", publicAnalyticsRead, getBotOverview);
   fastify.get("/sites/:siteId/bots/time-series", publicAnalyticsRead, getBotTimeSeries);
   fastify.get("/sites/:siteId/bots/by-dimension", publicAnalyticsRead, getBotDimension);
   fastify.get("/sites/:siteId/bots/ai-summary", publicAnalyticsRead, getBotAiSummary);
-  fastify.get("/sites/:siteId/export/pdf", site("analytics:read"), generatePdfReport);
-  // Raw event export. Not open to public-site or private-link visitors.
-  fastify.get("/sites/:siteId/export/events", withRateLimit(site("events:read"), exportRateLimit), exportEvents);
-  fastify.get(
-    "/sites/:siteId/export/events/count",
-    withRateLimit(site("events:read"), exportCountRateLimit),
-    getExportEventsCount
-  );
-}
-
-async function sessionReplayRoutes(fastify: FastifyInstance) {
-  // Session Replay
-  fastify.post("/session-replay/record/:siteId", publicRoute, recordSessionReplay); // Public - tracking endpoint
-  fastify.get("/sites/:siteId/session-replay/list", publicReplayRead, getSessionReplays);
-  fastify.get("/sites/:siteId/session-replay/:sessionId", publicReplayRead, getSessionReplayEvents);
-  fastify.delete("/sites/:siteId/session-replay/:sessionId", site("replay:delete"), deleteSessionReplay);
 }
 
 async function sitesRoutes(fastify: FastifyInstance) {
@@ -506,11 +306,7 @@ async function sitesRoutes(fastify: FastifyInstance) {
   fastify.get("/site-transfers/:transferId", authenticated("deny-scoped"), getIncomingSiteTransfer);
   fastify.post("/site-transfers/:transferId/accept", authenticated("deny-scoped"), acceptSiteTransfer);
   fastify.post("/site-transfers/:transferId/decline", authenticated("deny-scoped"), declineSiteTransfer);
-  fastify.get("/sites/:siteId/private-link-config", site("sites:configure"), getSitePrivateLinkConfig);
-  fastify.post("/sites/:siteId/private-link-config", site("sites:configure"), updateSitePrivateLinkConfig);
   fastify.get("/site/tracking-config/:siteId", publicRoute, getTrackingConfig); // Public - used by tracking script
-  fastify.get("/site/check-install", publicRoute, checkInstall); // Public (HMAC-signed) - linked from lifecycle emails
-  fastify.get("/sites/:siteId/embed-stats", { ...publicRoute, preHandler: [resolveSiteId] as any }, getEmbedStats); // Public - widget endpoint (handler checks site is public)
   fastify.get("/sites/:siteId/excluded-ips", site("sites:read"), getSiteExcludedIPs);
   fastify.get("/sites/:siteId/excluded-countries", site("sites:read"), getSiteExcludedCountries);
   fastify.get("/sites/:siteId/excluded-paths", site("sites:read"), getSiteExcludedPaths);
@@ -564,17 +360,6 @@ async function organizationsRoutes(fastify: FastifyInstance) {
 
   // Member site access management (admin/owner only)
   fastify.put("/organizations/:organizationId/members/:memberId/sites", org("members:manage"), updateMemberSiteAccess);
-
-  // Data Processing Agreement: a countersigned agreement with Rybbit Cloud, so self-hosted has none.
-  if (IS_CLOUD) {
-    const dpa = org("dpa:manage");
-    fastify.post(
-      "/organizations/:organizationId/dpa",
-      // Each signature launches a browser to print the PDF.
-      { ...dpa, bodyLimit: 16 * 1024, config: { ...dpa.config, rateLimit: { max: 10, timeWindow: "1 hour" } } },
-      signDpa
-    );
-  }
 }
 
 async function teamsRoutes(fastify: FastifyInstance) {
@@ -591,33 +376,9 @@ async function userRoutes(fastify: FastifyInstance) {
   fastify.get("/version", publicRoute, getVersion); // Public - returns app version
   fastify.get("/user/organizations", authenticated({ resource: "org", action: "read" }), getUserOrganizations);
   fastify.post("/user/account-settings", authenticated("deny-scoped"), updateAccountSettings);
-  fastify.post("/user/unsubscribe-marketing", authenticated("deny-scoped"), unsubscribeMarketing);
-  await fastify.register(async oneClick => {
-    // Email clients send RFC 8058 one-click unsubscribes as an
-    // application/x-www-form-urlencoded POST ("List-Unsubscribe=One-Click").
-    // The handlers only read the query string, but without a parser Fastify
-    // answers 415 before they run.
-    oneClick.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_request, _body, done) =>
-      done(null, {})
-    );
-    oneClick.get("/user/unsubscribe-marketing-oneclick", publicRoute, oneClickUnsubscribeMarketing); // Public - for link clicks
-    oneClick.post("/user/unsubscribe-marketing-oneclick", publicRoute, oneClickUnsubscribeMarketing); // Public - for List-Unsubscribe header
-    oneClick.get("/user/unsubscribe-reports-oneclick", publicRoute, oneClickUnsubscribeReports); // Public - weekly report footer link
-    oneClick.post("/user/unsubscribe-reports-oneclick", publicRoute, oneClickUnsubscribeReports); // Public - weekly report List-Unsubscribe header
-  });
   fastify.post("/user/api-keys", authenticated("deny-scoped"), createUserApiKey);
   fastify.post("/organizations/:organizationId/api-keys", org("apikeys:manage"), createOrgApiKey);
   fastify.get("/organizations/:organizationId/api-usage", org("org:read"), getOrgApiUsage);
-}
-
-async function gscRoutes(fastify: FastifyInstance) {
-  // GOOGLE SEARCH CONSOLE
-  fastify.get("/sites/:siteId/gsc/connect", site("gsc:write"), connectGSC);
-  fastify.get("/gsc/callback", publicRoute, gscCallback); // Public - OAuth callback
-  fastify.get("/sites/:siteId/gsc/status", publicGscRead, getGSCStatus);
-  fastify.delete("/sites/:siteId/gsc/disconnect", site("gsc:write"), disconnectGSC);
-  fastify.post("/sites/:siteId/gsc/select-property", site("gsc:write"), selectGSCProperty);
-  fastify.get("/sites/:siteId/gsc/data", publicGscRead, getGSCData);
 }
 
 async function stripeAdminRoutes(fastify: FastifyInstance) {
@@ -681,14 +442,11 @@ async function webhookRoutes(fastify: FastifyInstance) {
 export async function apiRoutes(fastify: FastifyInstance) {
   fastify.addHook("onRoute", assertRouteAccessDeclared);
   await fastify.register(analyticsRoutes);
-  await fastify.register(sessionReplayRoutes);
   await fastify.register(sitesRoutes);
   await fastify.register(organizationsRoutes);
   await fastify.register(teamsRoutes);
   await fastify.register(userRoutes);
-  await fastify.register(gscRoutes);
   await fastify.register(stripeAdminRoutes);
-  await fastify.register(mcpRoutes);
 
   // Health check
   fastify.get("/health", { logLevel: "silent", ...publicRoute }, (_: FastifyRequest, reply: FastifyReply) =>

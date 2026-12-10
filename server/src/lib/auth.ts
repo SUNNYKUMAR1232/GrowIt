@@ -3,8 +3,11 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { admin, captcha, emailOTP, organization } from "better-auth/plugins";
 import { createAccessControl } from "better-auth/plugins/access";
 import { adminAc, defaultStatements, memberAc, ownerAc } from "better-auth/plugins/organization/access";
-import { createOAuthPlugins, getAuthBaseUrl } from "./oauth.js";
 import dotenv from "dotenv";
+
+function getAuthBaseUrl(): string {
+  return process.env.BASE_URL || "http://localhost:3001";
+}
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import pg from "pg";
 import { apiKey } from "@better-auth/api-key";
@@ -70,7 +73,6 @@ const apiKeyRateLimit = { enabled: false };
 
 const pluginList = [
   admin(),
-  ...createOAuthPlugins(getAuthBaseUrl()),
   apiKey([
     {
       // User-owned keys. Pre-existing rows (NULL configId) resolve here.

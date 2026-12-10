@@ -32,10 +32,6 @@ export type {
   SiteEventCountParams,
 } from "./events";
 
-// Dashboards endpoints
-export { fetchDashboards, fetchDashboard, createDashboard, updateDashboard, deleteDashboard } from "./dashboards";
-export type { RunDashboardCardBody } from "./dashboards";
-
 // Custom query endpoints
 export { generateCustomQuery, runCustomQuery } from "./customQuery";
 export type {
@@ -45,16 +41,6 @@ export type {
   GenerateCustomQueryResponse,
   RunCustomQueryResponse,
 } from "./customQuery";
-
-// Errors types
-export type {
-  ErrorNameItem,
-  ErrorNamesPaginatedResponse,
-  ErrorEvent,
-  ErrorEventsPaginatedResponse,
-  GetErrorBucketedResponse,
-  ErrorBucketedParams,
-} from "./errors";
 
 // Goals endpoints
 export { createGoal, updateGoal, deleteGoal } from "./goals";
@@ -74,66 +60,6 @@ export type {
   CreateGoalParams,
   UpdateGoalParams,
 } from "./goals";
-
-// Feature flag endpoints
-export { fetchFeatureFlags, createFeatureFlag, updateFeatureFlag, deleteFeatureFlag } from "./featureFlags";
-export type {
-  FeatureFlag,
-  FeatureFlagConditionSet,
-  FeatureFlagPayload,
-  FeatureFlagPayloadValue,
-  FeatureFlagRule,
-  FeatureFlagRuntime,
-  FeatureFlagStats,
-  FeatureFlagType,
-  FeatureFlagUpdatePayload,
-  FeatureFlagVariant,
-} from "./featureFlags";
-
-// Experiment endpoints
-export { createExperiment, deleteExperiment, fetchExperiments, updateExperiment } from "./experiments";
-export type {
-  Experiment,
-  ExperimentFeatureFlag,
-  ExperimentGoal,
-  ExperimentPayload,
-  ExperimentResults,
-  ExperimentStatus,
-  ExperimentTimeseries,
-  ExperimentTimeseriesPoint,
-  ExperimentUpdatePayload,
-  ExperimentVariantResult,
-  ExperimentWindow,
-  ExperimentWindowMode,
-} from "./experiments";
-
-// Funnels endpoints
-export { saveFunnel, deleteFunnel, stepRequiresValue, hasIncompleteSteps } from "./funnels";
-export type {
-  SavedFunnel,
-  FunnelStep,
-  FunnelStepType,
-  FunnelRequest,
-  SaveFunnelRequest,
-  FunnelResponse,
-  FunnelSummary,
-  FunnelSummariesResponse,
-  AnalyzeFunnelParams,
-  FunnelStepSessionsParams,
-  SaveFunnelParams,
-} from "./funnels";
-
-// Performance types
-export type {
-  GetPerformanceOverviewResponse,
-  GetPerformanceTimeSeriesResponse,
-  PerformanceByDimensionItem,
-  PerformanceOverviewParams,
-  PerformanceTimeSeriesParams,
-  PerformanceByDimensionParams,
-  PaginatedPerformanceResponse,
-  WebVitalRatingCounts,
-} from "./performance";
 
 // Bots types
 export type {
@@ -170,32 +96,12 @@ export type {
   SessionDetailsParams,
 } from "./sessions";
 
-// Users endpoints
-export { identifyUser, updateUserTraits, deleteUser } from "./users";
-export type {
-  UsersResponse,
-  UserInfo,
-  UserVitals,
-  UserLocationBreakdown,
-  UserDeviceBreakdown,
-  LinkedDevice,
-  UserSessionCountResponse,
-  UsersListResponse,
-  UsersSummary,
-  IdentifyUserPayload,
-} from "./users";
-
-// Misc endpoints (retention, journeys, page titles, org event count)
+// Misc endpoints (retention, page titles, org event count)
 export { fetchOrgEventCount } from "./misc";
 export type {
   ProcessedRetentionData,
   RetentionMode,
-  Journey,
-  JourneysResponse,
-  JourneyGrouping,
-  JourneySummary,
   RetentionParams,
-  JourneysParams,
   PageTitleItem,
   PageTitlesPaginatedResponse,
   PageTitlesParams,
@@ -203,20 +109,6 @@ export type {
   GetOrgEventCountResponse,
   OrgEventCountParams,
 } from "./misc";
-
-// Session Replay endpoints
-export { deleteSessionReplay } from "./sessionReplay";
-export type {
-  SessionReplayListItem,
-  SessionReplayListResponse,
-  SessionReplayEvent,
-  SessionReplayMetadata,
-  GetSessionReplayEventsResponse,
-  SessionReplaysParams,
-} from "./sessionReplay";
-
-// User Traits types
-export type { TraitKey, TraitKeysResponse, TraitGroupStats, TraitValueGroup, TraitBreakdown } from "./userTraits";
 
 // Export endpoints
 export { eventExportUrl, exportPdfReport, fetchEventExportCount } from "./export";

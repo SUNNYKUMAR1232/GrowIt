@@ -7,7 +7,6 @@ import { ReactNode, useState } from "react";
 import { EventTrendBucket } from "@/api/analytics/endpoints";
 import { useGetAutocaptureEvents } from "@/api/analytics/hooks/events/useGetAutocaptureEvents";
 import { useGetOutboundLinks } from "@/api/analytics/hooks/events/useGetOutboundLinks";
-import { useGetFunnels } from "@/api/analytics/hooks/funnels/useGetFunnels";
 import { useGetGoals } from "@/api/analytics/hooks/goals/useGetGoals";
 import { ErrorState } from "@/components/ErrorState";
 import { ExternalLink } from "@/components/ExternalLink";
@@ -112,7 +111,6 @@ export function EventNamesCard({ rows, isLoading, isError, trendBucket, silentEv
   const [sort, setSort] = useState<EventNamesSort>({ key: "count", direction: "desc" });
 
   const goals = useGetGoals({ pageSize: GOALS_PAGE_SIZE });
-  const funnels = useGetFunnels();
   const outbound = useGetOutboundLinks();
   const buttons = useGetAutocaptureEvents("button_click");
   const forms = useGetAutocaptureEvents("form_submit");
@@ -211,8 +209,7 @@ export function EventNamesCard({ rows, isLoading, isError, trendBucket, silentEv
           onSort={changeSort}
           trendBucket={trendBucket}
           goals={goals.data?.data}
-          funnels={funnels.data}
-          isLoadingUsedIn={goals.isLoading || funnels.isLoading}
+          isLoadingUsedIn={goals.isLoading}
           // Without the goal list there is no telling whether the event already has one.
           canCreateGoal={canWriteGoals && !privateKey && goals.isSuccess}
           silentEvents={silentEvents}
