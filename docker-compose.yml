@@ -117,7 +117,7 @@ services:
       - noeviction
 
   backend:
-    image: ghcr.io/rybbit-io/rybbit-backend:${IMAGE_TAG:-latest}
+    image: ghcr.io/sunnykumar1232/growit-backend:${IMAGE_TAG:-lite}
     container_name: backend
     build:
       context: .
@@ -171,7 +171,7 @@ services:
         max-file: "3"
 
   client:
-    image: ghcr.io/rybbit-io/rybbit-client:${IMAGE_TAG:-latest}
+    image: ghcr.io/sunnykumar1232/growit-client:${IMAGE_TAG:-lite}
     container_name: client
     build:
       context: .
