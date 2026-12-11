@@ -1,0 +1,56 @@
+name: Build Rybbit Lite Docker Images
+
+on:
+  push:
+    branches:
+      - feature/rybbit-lite
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - name: backend
+            dockerfile: ./server/Dockerfile
+          - name: client
+            dockerfile: ./client/Dockerfile
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Lowercase owner
+        id: meta
+        run: echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push ${{ matrix.name }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/growit-${{ matrix.name }}:lite
+            ghcr.io/${{ steps.meta.outputs.owner }}/growit-${{ matrix.name }}:${{ github.sha }}
+          build-args: |
+            NEXT_PUBLIC_BACKEND_URL=https://analytics.yupy.run.place
+            NEXT_PUBLIC_DISABLE_SIGNUP=false
+            NEXT_PUBLIC_LITE_DASHBOARD=true
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
