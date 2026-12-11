@@ -18,6 +18,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 
 # Rebuild the source code only when needed
 FROM deps AS builder
+ENV NODE_OPTIONS="--max-old-space-size=1536"
 COPY shared/ ./shared
 COPY client/ ./client
 

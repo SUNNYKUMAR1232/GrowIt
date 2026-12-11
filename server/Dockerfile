@@ -3,8 +3,7 @@
 FROM node:24.22.1-alpine AS deps
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-# The runtime image supplies Chromium through apk.
-ENV PUPPETEER_SKIP_DOWNLOAD=true
+ENV NODE_OPTIONS="--max-old-space-size=1536"
 RUN corepack enable
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -28,19 +27,10 @@ FROM node:24.22.1-alpine
 
 WORKDIR /app
 
-# Install PostgreSQL client for migrations and Chromium for Puppeteer PDF generation
+# Install PostgreSQL client for migrations
 RUN apk add --no-cache \
     postgresql-client \
-    chromium \
-    nss \
-    freetype \
-    harfbuzz \
-    ca-certificates \
-    ttf-freefont
-
-# Configure Puppeteer to use system Chromium
-ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
-ENV PUPPETEER_SKIP_DOWNLOAD=true
+    ca-certificates
 
 # Copy built application and dependencies
 COPY --from=builder /prod/server ./
